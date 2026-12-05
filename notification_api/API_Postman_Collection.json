@@ -1,0 +1,346 @@
+{
+  "info": {
+    "name": "Notification API (Pert 09)",
+    "_postman_id": "a1b2c3d4-0909-4000-8000-090909090909",
+    "description": "Collection lengkap untuk Notification API (Flask + MySQL + FCM) — Umum, Web Admin (X-API-Key), dan Mobile Flutter (Bearer Firebase ID Token).",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "base_url", "value": "http://localhost:5001", "type": "string" },
+    { "key": "api_key", "value": "rahasia-admin-key", "type": "string" },
+    { "key": "firebase_token", "value": "PASTE_FIREBASE_ID_TOKEN", "type": "string" },
+    { "key": "user_id", "value": "1", "type": "string" },
+    { "key": "device_id", "value": "1", "type": "string" },
+    { "key": "notification_id", "value": "1", "type": "string" },
+    { "key": "fcm_token", "value": "PASTE_FCM_TOKEN", "type": "string" }
+  ],
+  "item": [
+    {
+      "name": "01. Umum",
+      "item": [
+        {
+          "name": "Health Check",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{base_url}}/api/health",
+              "host": ["{{base_url}}"],
+              "path": ["api", "health"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "02. Web Admin (X-API-Key)",
+      "item": [
+        {
+          "name": "Get Stats",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/stats",
+              "host": ["{{base_url}}"],
+              "path": ["api", "stats"]
+            }
+          }
+        },
+        {
+          "name": "List Users",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/users",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users"],
+              "query": [
+                { "key": "search", "value": "", "disabled": true },
+                { "key": "prodi", "value": "Teknik Informatika", "disabled": true },
+                { "key": "role", "value": "mahasiswa", "disabled": true },
+                { "key": "angkatan", "value": "2023", "disabled": true }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get User Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Update User",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Budi Santoso\",\n  \"nim\": \"1122140142\",\n  \"prodi\": \"Teknik Informatika\",\n  \"angkatan\": 2024,\n  \"role\": \"mahasiswa\",\n  \"is_active\": true\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Delete User",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/users/{{user_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "users", "{{user_id}}"]
+            }
+          }
+        },
+        {
+          "name": "List Prodi",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/prodi",
+              "host": ["{{base_url}}"],
+              "path": ["api", "prodi"]
+            }
+          }
+        },
+        {
+          "name": "List Devices",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/devices",
+              "host": ["{{base_url}}"],
+              "path": ["api", "devices"]
+            }
+          }
+        },
+        {
+          "name": "Delete Device",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/devices/{{device_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "devices", "{{device_id}}"]
+            }
+          }
+        },
+        {
+          "name": "List Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/notifications?limit=50",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications"],
+              "query": [
+                { "key": "limit", "value": "50" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Get Notification Detail",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/notifications/{{notification_id}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications", "{{notification_id}}"]
+            }
+          }
+        },
+        {
+          "name": "Send Notification (All / User / Topic)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "X-API-Key", "value": "{{api_key}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"target_type\": \"all\",\n  \"title\": \"Pengumuman Kelas\",\n  \"body\": \"Kuliah hari ini dimulai pukul 08.00 WIB\",\n  \"image\": \"\",\n  \"data\": {\n    \"kategori\": \"pengumuman\"\n  }\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/notifications",
+              "host": ["{{base_url}}"],
+              "path": ["api", "notifications"]
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "03. Mobile Flutter (Bearer Firebase Token)",
+      "item": [
+        {
+          "name": "Login / Register User",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me/login",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me", "login"]
+            }
+          }
+        },
+        {
+          "name": "Get My Profile",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me"]
+            }
+          }
+        },
+        {
+          "name": "Update My Profile",
+          "request": {
+            "method": "PUT",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Fikri Bintang\",\n  \"nim\": \"1122140142\",\n  \"prodi\": \"Teknik Informatika\",\n  \"angkatan\": 2024\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/me",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me"]
+            }
+          }
+        },
+        {
+          "name": "Register Device (FCM Token)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" },
+              { "key": "Content-Type", "value": "application/json", "type": "text" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"fcm_token\": \"{{fcm_token}}\",\n  \"platform\": \"ios\",\n  \"device_name\": \"iPhone 17\"\n}"
+            },
+            "url": {
+              "raw": "{{base_url}}/api/me/devices",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me", "devices"]
+            }
+          }
+        },
+        {
+          "name": "Unregister Device (Logout)",
+          "request": {
+            "method": "DELETE",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me/devices/{{fcm_token}}",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me", "devices", "{{fcm_token}}"]
+            }
+          }
+        },
+        {
+          "name": "Get My Notifications",
+          "request": {
+            "method": "GET",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me/notifications?limit=20&offset=0",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me", "notifications"],
+              "query": [
+                { "key": "unread", "value": "1", "disabled": true },
+                { "key": "limit", "value": "20" },
+                { "key": "offset", "value": "0" }
+              ]
+            }
+          }
+        },
+        {
+          "name": "Mark Notification as Read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me/notifications/{{notification_id}}/read",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me", "notifications", "{{notification_id}}", "read"]
+            }
+          }
+        },
+        {
+          "name": "Mark All Notifications as Read",
+          "request": {
+            "method": "PATCH",
+            "header": [
+              { "key": "Authorization", "value": "Bearer {{firebase_token}}", "type": "text" }
+            ],
+            "url": {
+              "raw": "{{base_url}}/api/me/notifications/read-all",
+              "host": ["{{base_url}}"],
+              "path": ["api", "me", "notifications", "read-all"]
+            }
+          }
+        }
+      ]
+    }
+  ]
+}

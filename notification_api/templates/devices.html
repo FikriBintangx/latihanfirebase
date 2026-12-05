@@ -1,0 +1,102 @@
+{% extends "base.html" %}
+{% block title %}Device{% endblock %}
+{% block content %}
+<div class="card">
+    <h2>Tambah Device Manual</h2>
+    <p class="muted">Daftarkan FCM token secara manual untuk testing langsung dari Web Admin (<code>POST /api/devices</code>).</p>
+    <form id="addDeviceForm">
+        <div class="row">
+            <div>
+                <label for="userId">Pemilik (User)</label>
+                <select id="userId" required></select>
+            </div>
+            <div>
+                <label for="platform">Platform</label>
+                <select id="platform">
+                    <option value="android">android</option>
+                    <option value="ios">ios</option>
+                    <option value="web">web</option>
+                </select>
+            </div>
+        </div>
+        <div class="row">
+            <div>
+                <label for="deviceName">Nama Device (opsional)</label>
+                <input id="deviceName" type="text" placeholder="mis. Android Emulator / iPhone 17">
+            </div>
+            <div>
+                <label for="fcmToken">FCM Token</label>
+                <input id="fcmToken" type="text" placeholder="Paste FCM token di sini..." required>
+            </div>
+        </div>
+        <button type="submit">Simpan Device</button>
+    </form>
+    <div id="addMsg" style="margin-top: 10px;"></div>
+</div>
+
+<div class="card">
+    <h2>Device Terdaftar</h2>
+    <p class="muted">Setiap HP yang login di aplikasi otomatis mendaftarkan FCM token-nya lewat
+        <code>POST /api/me/devices</code>. Token yang sudah tidak berlaku dihapus otomatis saat pengiriman gagal.</p>
+    <div class="table-wrap">
+        <table>
+            <thead><tr><th>Pemilik</th><th>Platform</th><th>FCM Token</th><th>Terdaftar</th><th>Terakhir aktif</th><th></th></tr></thead>
+            <tbody id="rows"></tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block script %}
+<script>
+async function loadDevices() {
+    const { data } = await api('GET', '/api/devices');
+    document.getElementById('rows').innerHTML = data.map(d => `
+        <tr>
+            <td>${esc(d.user_name || '-')}<br><span class="muted">${esc(d.user_email)}</span></td>
+            <td><span class="badge">${esc(d.platform)}</span> ${esc(d.device_name || '')}</td>
+            <td class="muted"><code>${esc(d.fcm_token_short)}</code></td>
+            <td class="muted">${formatDate(d.created_at)}</td>
+            <td class="muted">${formatDate(d.last_seen_at)}</td>
+            <td><button class="small danger" data-id="${d.id}">Hapus</button></td>
+        </tr>`).join('') || '<tr><td colspan="6" class="muted">Belum ada device. Login dari aplikasi Flutter dulu.</td></tr>';
+}
+
+document.getElementById('rows').addEventListener('click', async (e) => {
+    const btn = e.target.closest('button[data-id]');
+    if (!btn) return;
+    try {
+        await api('DELETE', `/api/devices/${btn.dataset.id}`);
+        loadDevices();
+    } catch (err) { showGlobalError(err); }
+});
+
+async function loadUsers() {
+    const { data } = await api('GET', '/api/users');
+    document.getElementById('userId').innerHTML = data.map(u =>
+        `<option value="${u.id}">${esc(u.name || '-')} — ${esc(u.email)}</option>`
+    ).join('');
+}
+
+document.getElementById('addDeviceForm').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const msg = document.getElementById('addMsg');
+    msg.innerHTML = '';
+    try {
+        await api('POST', '/api/devices', {
+            user_id: Number(document.getElementById('userId').value),
+            platform: document.getElementById('platform').value,
+            device_name: document.getElementById('deviceName').value.trim() || null,
+            fcm_token: document.getElementById('fcmToken').value.trim(),
+        });
+        document.getElementById('fcmToken').value = '';
+        msg.innerHTML = '<div class="alert ok">Device berhasil ditambahkan.</div>';
+        loadDevices();
+    } catch (err) {
+        msg.innerHTML = `<div class="alert err">${esc(err.message || 'Gagal menambah device')}</div>`;
+    }
+});
+
+Promise.all([loadUsers(), loadDevices()]).catch(showGlobalError);
+</script>
+{% endblock %}

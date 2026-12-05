@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="296" viewBox="0 0 840 296" role="img" aria-label="Cara Menjalankan Notification API">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;display=swap');
+      .serif { font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="295" rx="18" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="40" y="44" class="mono" font-size="11" letter-spacing="2.2" fill="#64748B">SETUP &amp; EXECUTION</text>
+  <text x="40" y="80" class="serif" font-size="34" fill="#0F172A">Cara Menjalankan</text>
+
+  <line x1="40" y1="96" x2="800" y2="96" stroke="#F1F5F9" stroke-width="1"/>
+
+  <text x="40" y="124" class="sans" font-size="13" font-weight="600" fill="#0F172A">1. Import Database MySQL</text>
+  <rect x="40" y="132" width="760" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="54" y="151" class="mono" font-size="12" fill="#334155">mysql -u root -p &lt; schema.sql  &amp;&amp;  mysql -u root -p &lt; seed.sql</text>
+
+  <text x="40" y="186" class="sans" font-size="13" font-weight="600" fill="#0F172A">2. Konfigurasi Environment &amp; Service Account</text>
+  <rect x="40" y="194" width="760" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="54" y="213" class="mono" font-size="12" fill="#334155">cp .env.example .env   # isi DB_PASSWORD &amp; ADMIN_API_KEY, taruh service-account.json</text>
+
+  <text x="40" y="248" class="sans" font-size="13" font-weight="600" fill="#0F172A">3. Buat Virtual Environment &amp; Jalankan Server</text>
+  <rect x="40" y="256" width="760" height="30" rx="8" fill="#F8FAFC" stroke="#E2E8F0"/>
+  <text x="54" y="275" class="mono" font-size="12" fill="#334155">python3 -m venv venv &amp;&amp; source venv/bin/activate &amp;&amp; pip install -r requirements.txt &amp;&amp; python app.py</text>
+</svg>

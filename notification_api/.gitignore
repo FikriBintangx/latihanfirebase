@@ -1,0 +1,14 @@
+# JANGAN pernah commit rahasia!
+.env
+service-account.json
+**/service-account.json
+
+__pycache__/
+**/__pycache__/
+venv/
+.DS_Store
+
+# File arsip/materi lokal
+notification_api.zip
+09_api_fundamental
+tidak-ada.json/

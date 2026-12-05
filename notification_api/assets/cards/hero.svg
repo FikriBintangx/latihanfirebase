@@ -1,0 +1,33 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="840" height="236" viewBox="0 0 840 236" role="img" aria-label="Notification API — Pertemuan 09">
+  <defs>
+    <style>
+      @import url('https://fonts.googleapis.com/css2?family=Instrument+Serif:ital@0;1&amp;display=swap');
+      .serif { font-family: 'Instrument Serif', Georgia, 'Times New Roman', serif; }
+      .sans { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; }
+      .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace; }
+    </style>
+  </defs>
+  <rect x="0.5" y="0.5" width="839" height="235" rx="18" fill="#FFFFFF" stroke="#E2E8F0"/>
+  <text x="40" y="50" class="mono" font-size="11" letter-spacing="2.2" fill="#64748B">PERTEMUAN 09 · API FUNDAMENTAL &amp; PUSH NOTIFICATION</text>
+  <text x="40" y="106" class="serif" font-size="52" fill="#0F172A">Notification API <tspan font-style="italic" fill="#475569">&amp; Web Admin</tspan></text>
+  <text x="40" y="142" class="sans" font-size="14.5" fill="#475569">Backend REST API berbasis Flask, MySQL, dan Firebase Cloud Messaging (HTTP v1)</text>
+  <text x="40" y="164" class="sans" font-size="14.5" fill="#475569">dengan dashboard Web Admin, manajemen device manual, dan dukungan push gambar.</text>
+
+  <line x1="40" y1="186" x2="800" y2="186" stroke="#F1F5F9" stroke-width="1"/>
+
+  <text x="40" y="212" class="sans" font-size="12.5" font-weight="600" fill="#0F172A">Fikri Bintang Purnomo</text>
+  <text x="192" y="212" class="mono" font-size="12" fill="#64748B">·  1122140142  ·  TI 24 SH SE</text>
+
+  <g transform="translate(556, 195)">
+    <rect width="68" height="24" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="34" y="16" text-anchor="middle" class="mono" font-size="11" fill="#334155">Flask</text>
+  </g>
+  <g transform="translate(632, 195)">
+    <rect width="70" height="24" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="35" y="16" text-anchor="middle" class="mono" font-size="11" fill="#334155">MySQL</text>
+  </g>
+  <g transform="translate(710, 195)">
+    <rect width="90" height="24" rx="12" fill="#F8FAFC" stroke="#E2E8F0"/>
+    <text x="45" y="16" text-anchor="middle" class="mono" font-size="11" fill="#334155">FCM HTTP v1</text>
+  </g>
+</svg>
