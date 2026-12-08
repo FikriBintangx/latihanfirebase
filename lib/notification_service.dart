@@ -58,7 +58,10 @@ class NotificationService {
   static Future<String?> getToken() async {
     try {
       // ignore: deprecated_member_use
-      return await _messaging.getToken();
+      return await _messaging.getToken().timeout(
+            const Duration(seconds: 8),
+            onTimeout: () => null,
+          );
     } catch (e) {
       debugPrint('[FCM] Gagal mengambil token: $e');
       return null;

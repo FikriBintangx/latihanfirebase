@@ -121,3 +121,35 @@
     <img src="https://img.shields.io/badge/Download_APK-GitHub_Release_v1.0.0-2563EB?style=for-the-badge&logo=android&logoColor=white" alt="Download APK Release" />
   </a>
 </p>
+
+<h3 align="center">SPLASH WAVE ANIMATION</h3>
+
+<p align="center">
+  <a href="screenshots/01a_splash_logo_biru.png"><img src="screenshots/01a_splash_logo_biru.png" width="19%" alt="Splash Logo Biru" /></a>
+  <a href="screenshots/01b_splash_wave_naik.png"><img src="screenshots/01b_splash_wave_naik.png" width="19%" alt="Splash Wave Naik" /></a>
+  <a href="screenshots/01c_splash_wave_logo_putih.png"><img src="screenshots/01c_splash_wave_logo_putih.png" width="19%" alt="Splash Wave Logo Putih" /></a>
+  <a href="screenshots/01d_splash_penuh.png"><img src="screenshots/01d_splash_penuh.png" width="19%" alt="Splash Penuh" /></a>
+  <a href="screenshots/01e_splash_teks.png"><img src="screenshots/01e_splash_teks.png" width="19%" alt="Splash Teks" /></a>
+</p>
+
+<h3 align="center">DARK MODE</h3>
+
+<p align="center">
+  <a href="screenshots/13_login_dark.png"><img src="screenshots/13_login_dark.png" width="16%" alt="Login Dark" /></a>
+  <a href="screenshots/02_dashboard_dark.png"><img src="screenshots/02_dashboard_dark.png" width="16%" alt="Dashboard Dark" /></a>
+  <a href="screenshots/03_fcm_token_dark.png"><img src="screenshots/03_fcm_token_dark.png" width="16%" alt="FCM Token Dark" /></a>
+  <a href="screenshots/04_inbox_dark.png"><img src="screenshots/04_inbox_dark.png" width="16%" alt="Inbox Dark" /></a>
+  <a href="screenshots/05_detail_notifikasi_dark.png"><img src="screenshots/05_detail_notifikasi_dark.png" width="16%" alt="Detail Notifikasi Dark" /></a>
+  <a href="screenshots/06_profil_dark.png"><img src="screenshots/06_profil_dark.png" width="16%" alt="Profil Dark" /></a>
+</p>
+
+<h3 align="center">LIGHT MODE</h3>
+
+<p align="center">
+  <a href="screenshots/12_login_light.png"><img src="screenshots/12_login_light.png" width="16%" alt="Login Light" /></a>
+  <a href="screenshots/07_dashboard_light.png"><img src="screenshots/07_dashboard_light.png" width="16%" alt="Dashboard Light" /></a>
+  <a href="screenshots/08_fcm_token_light.png"><img src="screenshots/08_fcm_token_light.png" width="16%" alt="FCM Token Light" /></a>
+  <a href="screenshots/09_inbox_light.png"><img src="screenshots/09_inbox_light.png" width="16%" alt="Inbox Light" /></a>
+  <a href="screenshots/10_detail_notifikasi_light.png"><img src="screenshots/10_detail_notifikasi_light.png" width="16%" alt="Detail Notifikasi Light" /></a>
+  <a href="screenshots/11_profil_light.png"><img src="screenshots/11_profil_light.png" width="16%" alt="Profil Light" /></a>
+</p>

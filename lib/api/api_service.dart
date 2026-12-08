@@ -39,11 +39,17 @@ class ApiService {
       throw ApiException('Anda belum login', statusCode: 401);
     }
     // getIdToken() otomatis memperbarui token jika sudah kedaluwarsa (berlaku 1 jam)
-    final idToken = await user.getIdToken();
+    final idToken = await user.getIdToken().timeout(
+      ApiConfig.timeout,
+      onTimeout: () => throw ApiException(
+        'Gagal mengambil token Firebase (timeout). Periksa koneksi internet.',
+      ),
+    );
     return {
       'Authorization': 'Bearer $idToken',
       'Content-Type': 'application/json',
       'Accept': 'application/json',
+      'ngrok-skip-browser-warning': 'true',
     };
   }
 
@@ -75,6 +81,10 @@ class ApiService {
       // Server mati, IP salah, beda jaringan WiFi, dsb.
       throw ApiException(
         'Tidak bisa terhubung ke server (${ApiConfig.baseUrl}).\n${e.message}',
+      );
+    } catch (e) {
+      throw ApiException(
+        'Gagal terhubung ke server (${ApiConfig.baseUrl}).\n$e',
       );
     }
 

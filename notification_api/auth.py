@@ -10,8 +10,10 @@
    mengaku-ngaku sebagai orang lain.
 """
 import hmac
+import time
 from functools import wraps
 
+import requests
 from flask import g, request
 from google.auth.transport import requests as google_requests
 from google.oauth2 import id_token
@@ -21,7 +23,10 @@ from config import Config
 from db import query_one
 from responses import error
 
-_google_request = google_requests.Request()
+_session = requests.Session()
+_session.trust_env = False
+_google_request = google_requests.Request(session=_session)
+_TOKEN_CACHE: dict[str, tuple[float, dict]] = {}
 
 
 def require_api_key(view):
@@ -49,12 +54,21 @@ def require_firebase_user(view):
         if not header.startswith("Bearer "):
             return error("Header Authorization: Bearer <token> wajib dikirim", 401)
         token = header.removeprefix("Bearer ").strip()
-        try:
-            claims = id_token.verify_firebase_token(
-                token, _google_request, audience=fcm.get_project_id(), clock_skew_in_seconds=10
-            )
-        except Exception as e:  # token palsu, kedaluwarsa, atau beda project
-            return error(f"Firebase ID token tidak valid: {e}", 401)
+        now = time.time()
+        cached = _TOKEN_CACHE.get(token)
+        if cached and cached[0] > now:
+            claims = cached[1]
+        else:
+            try:
+                claims = id_token.verify_firebase_token(
+                    token, _google_request, audience=fcm.get_project_id(), clock_skew_in_seconds=10
+                )
+            except Exception as e:  # token palsu, kedaluwarsa, atau beda project
+                return error(f"Firebase ID token tidak valid: {e}", 401)
+            exp = float(claims.get("exp", now + 300))
+            _TOKEN_CACHE[token] = (min(exp, now + 300), claims)
+            if len(_TOKEN_CACHE) > 256:
+                _TOKEN_CACHE.clear()
 
         g.firebase = claims
         g.user = query_one("SELECT * FROM users WHERE firebase_uid = %s", (claims["sub"],))

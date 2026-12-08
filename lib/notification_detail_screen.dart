@@ -1,6 +1,7 @@
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:login_firebase/api/api_service.dart';
+import 'package:login_firebase/theme/app_theme.dart';
 
 /// Halaman yang dibuka ketika notifikasi di-klik
 /// (dari notifikasi push maupun dari Kotak Masuk).
@@ -15,13 +16,6 @@ class NotificationDetailScreen extends StatefulWidget {
 }
 
 class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
-  static const _bg = Color(0xFFF6F7FB);
-  static const _surface = Color(0xFFFFFFFF);
-  static const _border = Color(0xFFE2E8F0);
-  static const _ink = Color(0xFF0F172A);
-  static const _muted = Color(0xFF64748B);
-  static const _accent = Color(0xFF2563EB);
-
   @override
   void initState() {
     super.initState();
@@ -52,137 +46,135 @@ class _NotificationDetailScreenState extends State<NotificationDetailScreen> {
       ..remove('body')
       ..remove('notification_id');
 
+    final c = context.dc;
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _border),
-        ),
-        title: const Text(
-          'Detail Notifikasi',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-          ),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Detail Notifikasi')),
       body: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
         children: [
-          Container(
-            padding: const EdgeInsets.all(20),
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _border),
-            ),
-            child: Column(
+          DCard(
+            padding: const EdgeInsets.all(18),
+            child: Row(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Container(
-                  width: 48,
-                  height: 48,
+                  width: 44,
+                  height: 44,
                   decoration: BoxDecoration(
-                    color: const Color(0xFFEFF6FF),
-                    borderRadius: BorderRadius.circular(14),
+                    color: c.accent,
+                    shape: BoxShape.circle,
                   ),
                   child: const Icon(
                     Icons.notifications_active_rounded,
-                    size: 24,
-                    color: _accent,
+                    size: 22,
+                    color: Colors.white,
                   ),
                 ),
-                const SizedBox(height: 16),
-                Text(
-                  data['title']?.toString() ?? '-',
-                  style: const TextStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: _ink,
-                    letterSpacing: -0.3,
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  data['body']?.toString() ?? '-',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    color: _muted,
-                    height: 1.5,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 16),
-          Container(
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _border),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                const Padding(
-                  padding: EdgeInsets.fromLTRB(16, 14, 16, 12),
-                  child: Text(
-                    'DATA PAYLOAD',
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.8,
-                      color: _muted,
-                    ),
-                  ),
-                ),
-                const Divider(height: 1, color: _border),
-                if (extraData.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.all(16),
-                    child: Text(
-                      'Tidak ada data tambahan.',
-                      style: TextStyle(fontSize: 13.5, color: _muted),
-                    ),
-                  )
-                else
-                  ...extraData.entries.map(
-                    (e) => Padding(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 16, vertical: 12),
-                      child: Row(
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
                         children: [
                           Text(
-                            e.key,
-                            style: const TextStyle(
-                              fontSize: 13.5,
-                              color: _muted,
+                            'Sistem',
+                            style: TextStyle(
+                              fontSize: 15,
+                              fontWeight: FontWeight.w700,
+                              color: c.ink,
                             ),
                           ),
-                          const SizedBox(width: 12),
-                          Expanded(
-                            child: Text(
-                              e.value.toString(),
-                              textAlign: TextAlign.right,
-                              style: const TextStyle(
-                                fontSize: 14,
-                                fontWeight: FontWeight.w600,
-                                color: _ink,
+                          const SizedBox(width: 6),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                                horizontal: 5, vertical: 1),
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              borderRadius: BorderRadius.circular(6),
+                            ),
+                            child: const Text(
+                              'BOT',
+                              style: TextStyle(
+                                fontSize: 10,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
                               ),
                             ),
                           ),
                         ],
                       ),
-                    ),
+                      const SizedBox(height: 8),
+                      Text(
+                        data['title']?.toString() ?? '-',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: c.ink,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        data['body']?.toString() ?? '-',
+                        style: TextStyle(
+                          fontSize: 15,
+                          color: c.muted,
+                          height: 1.5,
+                        ),
+                      ),
+                    ],
                   ),
+                ),
               ],
             ),
+          ),
+          const SizedBox(height: 20),
+          const SectionLabel('Data Payload'),
+          DCard(
+            child: extraData.isEmpty
+                ? Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Text(
+                      'Tidak ada data tambahan.',
+                      style: TextStyle(fontSize: 13.5, color: c.muted),
+                    ),
+                  )
+                : Column(
+                    children: [
+                      for (final (i, e) in extraData.entries.indexed) ...[
+                        if (i > 0) Divider(height: 1, color: c.border),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                              horizontal: 16, vertical: 12),
+                          child: Row(
+                            children: [
+                              Text(
+                                e.key,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: c.muted,
+                                  fontFamily: 'monospace',
+                                ),
+                              ),
+                              const SizedBox(width: 12),
+                              Expanded(
+                                child: Text(
+                                  e.value.toString(),
+                                  textAlign: TextAlign.right,
+                                  style: TextStyle(
+                                    fontSize: 14,
+                                    fontWeight: FontWeight.w600,
+                                    color: c.ink,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
           ),
         ],
       ),

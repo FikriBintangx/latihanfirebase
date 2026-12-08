@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:login_firebase/notification_service.dart';
+import 'package:login_firebase/theme/app_theme.dart';
 
 /// Kartu untuk menampilkan FCM Token, tombol salin, dan toggle topic "kelas".
 class FcmTokenCard extends StatefulWidget {
@@ -53,50 +54,51 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.dc;
     return Container(
       width: double.infinity,
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: const Color(0xFFE6EAF2)),
+        color: c.bg,
+        borderRadius: BorderRadius.circular(18),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(
-                Icons.notifications_active_outlined,
-                color: Color(0xFF2563EB),
+              Icon(
+                Icons.notifications_active_rounded,
+                color: c.accent,
                 size: 20,
               ),
               const SizedBox(width: 8),
-              const Expanded(
+              Expanded(
                 child: Text(
                   'Firebase Cloud Messaging',
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w700,
-                    color: Color(0xFF0F172A),
+                    color: c.ink,
                   ),
                 ),
               ),
               IconButton(
                 onPressed: _refreshToken,
                 tooltip: 'Muat ulang token',
-                icon: const Icon(Icons.refresh_rounded, size: 20),
+                icon: Icon(Icons.refresh_rounded, size: 20, color: c.muted),
                 visualDensity: VisualDensity.compact,
               ),
             ],
           ),
           const SizedBox(height: 12),
-          const Text(
-            'FCM Token',
+          Text(
+            'FCM TOKEN',
             style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: Color(0xFF64748B),
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              letterSpacing: 0.4,
+              color: c.muted,
             ),
           ),
           const SizedBox(height: 6),
@@ -125,16 +127,18 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
                   Container(
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: const Color(0xFFF8FAFC),
-                      borderRadius: BorderRadius.circular(12),
-                      border: Border.all(color: const Color(0xFFE2E8F0)),
+                      color: context.isDark
+                          ? const Color(0xFF111214)
+                          : c.surfaceAlt,
+                      borderRadius: BorderRadius.circular(14),
+                      border: Border.all(color: c.border),
                     ),
                     child: SelectableText(
                       token,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 12,
                         fontFamily: 'monospace',
-                        color: Color(0xFF334155),
+                        color: c.muted,
                       ),
                     ),
                   ),
@@ -151,12 +155,12 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
                           }
                         : null,
                     style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2563EB),
+                      backgroundColor: c.accent,
                       foregroundColor: Colors.white,
                       elevation: 0,
                       padding: const EdgeInsets.symmetric(vertical: 12),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                     icon: const Icon(Icons.copy_rounded, size: 18),
@@ -169,7 +173,7 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
               );
             },
           ),
-          const Divider(height: 28),
+          Divider(height: 28, color: c.border),
           ValueListenableBuilder<bool>(
             valueListenable: NotificationService.isSubscribedKelas,
             builder: (context, subscribed, _) {
@@ -179,12 +183,12 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'Topic: kelas',
+                        Text(
+                          '# kelas',
                           style: TextStyle(
                             fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF0F172A),
+                            fontWeight: FontWeight.w700,
+                            color: c.ink,
                           ),
                         ),
                         const SizedBox(height: 2),
@@ -194,9 +198,9 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
                               : (subscribed
                                     ? 'Aktif menerima broadcast kelas'
                                     : 'Berhenti berlangganan topic kelas'),
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontSize: 12,
-                            color: Color(0xFF64748B),
+                            color: c.muted,
                           ),
                         ),
                       ],
@@ -208,16 +212,13 @@ class _FcmTokenCardState extends State<FcmTokenCard> {
                         ? null
                         : _handleToggleTopic,
                     style: OutlinedButton.styleFrom(
-                      foregroundColor: subscribed
-                          ? const Color(0xFFDC2626)
-                          : const Color(0xFF16A34A),
+                      foregroundColor: subscribed ? c.danger : c.success,
                       side: BorderSide(
-                        color: subscribed
-                            ? const Color(0xFFFCA5A5)
-                            : const Color(0xFF86EFAC),
+                        color: (subscribed ? c.danger : c.success)
+                            .withValues(alpha: 0.5),
                       ),
                       shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
                     child: _isUpdatingTopic

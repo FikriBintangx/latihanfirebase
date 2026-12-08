@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/fcm_token_card.dart';
@@ -8,6 +9,7 @@ import 'package:login_firebase/models/user_profile.dart';
 import 'package:login_firebase/notification_service.dart';
 import 'package:login_firebase/screens/inbox_screen.dart';
 import 'package:login_firebase/screens/profile_screen.dart';
+import 'package:login_firebase/theme/app_theme.dart';
 
 /// Dashboard setelah login (pengganti UserInfoScreen di materi 7).
 class DashboardScreen extends StatefulWidget {
@@ -20,13 +22,6 @@ class DashboardScreen extends StatefulWidget {
 }
 
 class _DashboardScreenState extends State<DashboardScreen> {
-  static const _bg = Color(0xFFF6F7FB);
-  static const _surface = Color(0xFFFFFFFF);
-  static const _border = Color(0xFFE2E8F0);
-  static const _ink = Color(0xFF0F172A);
-  static const _muted = Color(0xFF64748B);
-  static const _accent = Color(0xFF2563EB);
-
   late Future<UserProfile> _profileFuture;
   int _unread = 0;
   StreamSubscription? _messageSub;
@@ -47,16 +42,22 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<UserProfile> _syncWithBackend() async {
     final profile = await ApiService.login();
+    // Daftarkan device & muat badge di background agar Dashboard langsung tampil
+    _registerDeviceInBackground();
+    _loadUnread();
+    return profile;
+  }
 
+  Future<void> _registerDeviceInBackground() async {
     try {
-      final token = await NotificationService.getToken();
+      final token = await NotificationService.getToken()
+          .timeout(const Duration(seconds: 8), onTimeout: () => null);
       if (token != null) await ApiService.registerDevice(token);
     } on ApiException catch (e) {
       debugPrint('[API] Gagal mendaftarkan device: $e');
+    } catch (e) {
+      debugPrint('[API] Error register device: $e');
     }
-
-    _loadUnread();
-    return profile;
   }
 
   Future<void> _loadUnread() async {
@@ -68,7 +69,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
     }
   }
 
-  void _retry() => setState(() => _profileFuture = _syncWithBackend());
+  void _retry() {
+    setState(() {
+      _profileFuture = _syncWithBackend();
+    });
+  }
 
   Future<void> _logout() async {
     try {
@@ -86,7 +91,9 @@ class _DashboardScreenState extends State<DashboardScreen> {
       MaterialPageRoute(builder: (_) => ProfileScreen(profile: profile)),
     );
     if (updated != null) {
-      setState(() => _profileFuture = Future.value(updated));
+      setState(() {
+        _profileFuture = Future.value(updated);
+      });
     }
   }
 
@@ -100,41 +107,28 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.dc;
     return Scaffold(
-      backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: _surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _border),
-        ),
-        title: const Text(
-          'Dashboard',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-          ),
-        ),
+        title: const Text('Dashboard'),
         actions: [
+          const ThemeToggleButton(),
           IconButton(
             tooltip: 'Kotak Masuk',
             onPressed: _openInbox,
             icon: Badge(
               isLabelVisible: _unread > 0,
-              backgroundColor: const Color(0xFFEF4444),
+              backgroundColor: c.danger,
               label: Text(
                 '$_unread',
-                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w600),
+                style:
+                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
               ),
-              child: const Icon(Icons.notifications_none_rounded, color: _ink),
+              child: Icon(Icons.notifications_rounded, color: c.muted),
             ),
           ),
           IconButton(
-            icon: const Icon(Icons.logout_rounded, color: _muted),
+            icon: Icon(Icons.logout_rounded, color: c.danger),
             onPressed: _logout,
             tooltip: 'Logout',
           ),
@@ -145,21 +139,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
         future: _profileFuture,
         builder: (context, snapshot) {
           if (snapshot.connectionState == ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(strokeWidth: 2.5, color: _accent),
+            return Center(
+              child: CupertinoActivityIndicator(radius: 13, color: c.faint),
             );
           }
           if (snapshot.hasError) {
             return Center(
               child: Padding(
                 padding: const EdgeInsets.all(24),
-                child: Container(
+                child: DCard(
                   padding: const EdgeInsets.all(24),
-                  decoration: BoxDecoration(
-                    color: _surface,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: _border),
-                  ),
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [
@@ -167,38 +156,32 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         width: 56,
                         height: 56,
                         decoration: BoxDecoration(
-                          color: const Color(0xFFF1F5F9),
-                          borderRadius: BorderRadius.circular(28),
+                          color: c.dangerSoft,
+                          shape: BoxShape.circle,
                         ),
-                        child: const Icon(Icons.cloud_off_rounded,
-                            size: 28, color: _muted),
+                        child: Icon(Icons.cloud_off_rounded,
+                            size: 28, color: c.danger),
                       ),
                       const SizedBox(height: 16),
-                      const Text(
+                      Text(
                         'Gagal terhubung ke server',
                         style: TextStyle(
                           fontSize: 16,
-                          fontWeight: FontWeight.w600,
-                          color: _ink,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
                         ),
                       ),
                       const SizedBox(height: 6),
                       Text(
                         snapshot.error.toString(),
                         textAlign: TextAlign.center,
-                        style: const TextStyle(fontSize: 13, color: _muted),
+                        style: TextStyle(fontSize: 13, color: c.muted),
                       ),
                       const SizedBox(height: 18),
                       FilledButton.icon(
                         onPressed: _retry,
                         icon: const Icon(Icons.refresh_rounded, size: 18),
                         label: const Text('Coba lagi'),
-                        style: FilledButton.styleFrom(
-                          backgroundColor: _accent,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                        ),
                       ),
                     ],
                   ),
@@ -207,7 +190,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
             );
           }
           return RefreshIndicator(
-            color: _accent,
+            color: c.accent,
+            backgroundColor: c.surface,
             onRefresh: () async {
               _retry();
               await _profileFuture;
@@ -220,50 +204,97 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _buildProfile(UserProfile p) {
+    final c = context.dc;
     final photo = p.photoUrl ?? widget.user.photoURL;
-    final initial = p.displayName.isNotEmpty
-        ? p.displayName[0].toUpperCase()
-        : '?';
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
       children: [
-        // Hero Profile Card
-        Container(
-          padding: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _border),
-          ),
-          child: Row(
+        // ── Kartu profil ala Discord: banner + avatar menimpa banner ──
+        DCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              CircleAvatar(
-                radius: 32,
-                backgroundColor: const Color(0xFFEFF6FF),
-                backgroundImage: photo != null ? NetworkImage(photo) : null,
-                child: photo == null
-                    ? Text(
-                        initial,
-                        style: const TextStyle(
-                          fontSize: 24,
-                          fontWeight: FontWeight.w700,
-                          color: _accent,
+              SizedBox(
+                height: 128,
+                child: Stack(
+                  clipBehavior: Clip.none,
+                  children: [
+                    Container(
+                      height: 84,
+                      decoration: const BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: [Color(0xFF5865F2), Color(0xFF0B6CF2)],
                         ),
-                      )
-                    : null,
+                      ),
+                      // Pola kotak-kotak: putih di dark mode, hitam di light mode
+                      child: CustomPaint(
+                        size: Size.infinite,
+                        painter: _GridPainter(
+                          color: context.isDark ? Colors.white : Colors.black,
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      left: 16,
+                      top: 40,
+                      child: Container(
+                        padding: const EdgeInsets.all(5),
+                        decoration: BoxDecoration(
+                          color: c.surface,
+                          shape: BoxShape.circle,
+                        ),
+                        child: Stack(
+                          children: [
+                            CircleAvatar(
+                              radius: 38,
+                              backgroundColor: c.surfaceAlt,
+                              backgroundImage: photo != null
+                                  ? NetworkImage(photo)
+                                  : const AssetImage(
+                                          'assets/images/profile_biru.jpg')
+                                      as ImageProvider,
+                            ),
+                            // Status online
+                            Positioned(
+                              right: 0,
+                              bottom: 0,
+                              child: Container(
+                                width: 22,
+                                height: 22,
+                                decoration: BoxDecoration(
+                                  color: c.success,
+                                  shape: BoxShape.circle,
+                                  border:
+                                      Border.all(color: c.surface, width: 4),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    Positioned(
+                      right: 12,
+                      top: 94,
+                      child: _RoleChip(p.role),
+                    ),
+                  ],
+                ),
               ),
-              const SizedBox(width: 16),
-              Expanded(
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
                       p.displayName,
-                      style: const TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.w700,
-                        color: _ink,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w800,
+                        color: c.ink,
                         letterSpacing: -0.3,
                       ),
                       maxLines: 1,
@@ -272,26 +303,19 @@ class _DashboardScreenState extends State<DashboardScreen> {
                     const SizedBox(height: 2),
                     Text(
                       p.email,
-                      style: const TextStyle(fontSize: 13.5, color: _muted),
+                      style: TextStyle(fontSize: 14, color: c.muted),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    const SizedBox(height: 8),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                          horizontal: 10, vertical: 3),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFEFF6FF),
-                        borderRadius: BorderRadius.circular(999),
-                        border: Border.all(color: const Color(0xFFBFDBFE)),
-                      ),
-                      child: Text(
-                        p.role.toUpperCase(),
-                        style: const TextStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w700,
-                          letterSpacing: 0.6,
-                          color: _accent,
+                    const SizedBox(height: 14),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton.icon(
+                        onPressed: () => _openProfile(p),
+                        icon: const Icon(Icons.edit_rounded, size: 18),
+                        label: const Text('Edit Profil'),
+                        style: FilledButton.styleFrom(
+                          minimumSize: const Size.fromHeight(42),
                         ),
                       ),
                     ),
@@ -302,209 +326,177 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
         ),
 
-        // Incomplete Profile Banner
+        // ── Banner profil belum lengkap ──
         if (!p.isComplete) ...[
           const SizedBox(height: 12),
-          InkWell(
+          DCard(
             onTap: () => _openProfile(p),
-            borderRadius: BorderRadius.circular(14),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-              decoration: BoxDecoration(
-                color: const Color(0xFFFFFBEB),
-                borderRadius: BorderRadius.circular(14),
-                border: Border.all(color: const Color(0xFFFDE68A)),
-              ),
-              child: const Row(
-                children: [
-                  Icon(Icons.info_outline_rounded,
-                      color: Color(0xFFD97706), size: 22),
-                  SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Lengkapi profil Anda',
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w600,
-                            color: Color(0xFF92400E),
-                          ),
-                        ),
-                        SizedBox(height: 2),
-                        Text(
-                          'NIM dan Program Studi belum diisi',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            color: Color(0xFFB45309),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Icon(Icons.chevron_right_rounded, color: Color(0xFFD97706)),
-                ],
-              ),
-            ),
-          ),
-        ],
-
-        const SizedBox(height: 16),
-
-        // Kotak Masuk Quick Card
-        InkWell(
-          onTap: _openInbox,
-          borderRadius: BorderRadius.circular(16),
-          child: Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: _surface,
-              borderRadius: BorderRadius.circular(16),
-              border: Border.all(color: _border),
-            ),
+            color: c.warningSoft,
+            borderColor: c.warning.withValues(alpha: 0.45),
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
             child: Row(
               children: [
-                Container(
-                  width: 44,
-                  height: 44,
-                  decoration: BoxDecoration(
-                    color: _unread > 0
-                        ? const Color(0xFFEFF6FF)
-                        : const Color(0xFFF1F5F9),
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                  child: Icon(
-                    Icons.inbox_rounded,
-                    color: _unread > 0 ? _accent : _muted,
-                    size: 22,
-                  ),
-                ),
-                const SizedBox(width: 14),
+                Icon(Icons.info_rounded, color: c.warning, size: 22),
+                const SizedBox(width: 12),
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const Text(
-                        'Kotak Masuk',
+                      Text(
+                        'Lengkapi profil Anda',
                         style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.w600,
-                          color: _ink,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
                         ),
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        _unread > 0
-                            ? '$_unread notifikasi belum dibaca'
-                            : 'Semua notifikasi sudah dibaca',
-                        style: const TextStyle(fontSize: 13, color: _muted),
+                        'NIM dan Program Studi belum diisi',
+                        style: TextStyle(fontSize: 12.5, color: c.muted),
                       ),
                     ],
                   ),
                 ),
-                if (_unread > 0)
-                  Container(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                    margin: const EdgeInsets.only(right: 6),
-                    decoration: BoxDecoration(
-                      color: _accent,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                    child: Text(
-                      '$_unread',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                const Icon(Icons.chevron_right_rounded, color: _muted),
+                Icon(Icons.chevron_right_rounded, color: c.warning),
               ],
             ),
           ),
-        ),
+        ],
 
-        const SizedBox(height: 16),
+        const SizedBox(height: 20),
+        const SectionLabel('Pesan'),
 
-        // Academic Details Card
-        Container(
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
+        // ── Kotak masuk ──
+        DCard(
+          onTap: _openInbox,
+          padding: const EdgeInsets.all(14),
+          child: Row(
             children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 14, 12, 10),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _unread > 0 ? c.accent : c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Icon(
+                  Icons.inbox_rounded,
+                  color: _unread > 0 ? Colors.white : c.muted,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'INFORMASI AKUN',
+                    Text(
+                      'Kotak Masuk',
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: 15,
                         fontWeight: FontWeight.w700,
-                        letterSpacing: 0.8,
-                        color: _muted,
+                        color: c.ink,
                       ),
                     ),
-                    TextButton.icon(
-                      onPressed: () => _openProfile(p),
-                      icon: const Icon(Icons.edit_outlined, size: 15),
-                      label: const Text('Ubah'),
-                      style: TextButton.styleFrom(
-                        foregroundColor: _accent,
-                        padding: const EdgeInsets.symmetric(
-                            horizontal: 10, vertical: 4),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                      ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _unread > 0
+                          ? '$_unread notifikasi belum dibaca'
+                          : 'Semua notifikasi sudah dibaca',
+                      style: TextStyle(fontSize: 13, color: c.muted),
                     ),
                   ],
                 ),
               ),
-              const Divider(height: 1, color: _border),
-              _infoRow(Icons.badge_outlined, 'NIM', p.nim),
-              const Divider(height: 1, indent: 50, color: _border),
-              _infoRow(Icons.school_outlined, 'Program Studi', p.prodi),
-              const Divider(height: 1, indent: 50, color: _border),
-              _infoRow(Icons.calendar_today_outlined, 'Angkatan',
-                  p.angkatan?.toString()),
-              const Divider(height: 1, indent: 50, color: _border),
-              _infoRow(Icons.phone_outlined, 'No. HP', p.phone),
+              if (_unread > 0)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 22),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: BoxDecoration(
+                    color: c.danger,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$_unread',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              Icon(Icons.chevron_right_rounded, color: c.faint),
             ],
           ),
         ),
 
-        const SizedBox(height: 16),
-
-        // Technical FCM Token Card
-        Container(
-          decoration: BoxDecoration(
-            color: _surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: _border),
+        const SizedBox(height: 20),
+        SectionLabel(
+          'Informasi Akun',
+          trailing: GestureDetector(
+            onTap: () => _openProfile(p),
+            child: Text(
+              'Ubah',
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: c.accent,
+              ),
+            ),
           ),
+        ),
+
+        // ── Informasi akun (grouped list ala settings Discord) ──
+        DCard(
+          child: Column(
+            children: [
+              _infoRow(Icons.badge_rounded, 'NIM', p.nim),
+              Divider(height: 1, indent: 52, color: c.border),
+              _infoRow(Icons.school_rounded, 'Program Studi', p.prodi),
+              Divider(height: 1, indent: 52, color: c.border),
+              _infoRow(Icons.calendar_month_rounded, 'Angkatan',
+                  p.angkatan?.toString()),
+              Divider(height: 1, indent: 52, color: c.border),
+              _infoRow(Icons.phone_rounded, 'No. HP', p.phone),
+            ],
+          ),
+        ),
+
+        const SizedBox(height: 20),
+        const SectionLabel('Lanjutan'),
+
+        // ── Info teknis FCM ──
+        DCard(
           child: Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
-            child: const ExpansionTile(
-              tilePadding: EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-              childrenPadding: EdgeInsets.fromLTRB(12, 0, 12, 12),
-              leading: Icon(Icons.key_rounded, size: 20, color: _muted),
+            child: ExpansionTile(
+              tilePadding:
+                  const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+              iconColor: c.muted,
+              collapsedIconColor: c.faint,
+              leading: Container(
+                width: 32,
+                height: 32,
+                decoration: BoxDecoration(
+                  color: c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(Icons.key_rounded, size: 18, color: c.muted),
+              ),
               title: Text(
                 'Info teknis: FCM Token',
                 style: TextStyle(
-                  fontSize: 14,
+                  fontSize: 14.5,
                   fontWeight: FontWeight.w600,
-                  color: _ink,
+                  color: c.ink,
                 ),
               ),
-              children: [FcmTokenCard()],
+              children: const [FcmTokenCard()],
             ),
           ),
         ),
@@ -513,14 +505,30 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Widget _infoRow(IconData icon, String label, String? value) {
+    final c = context.dc;
     final hasVal = value != null && value.trim().isNotEmpty;
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 13),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Row(
         children: [
-          Icon(icon, size: 18, color: _muted),
-          const SizedBox(width: 14),
-          Text(label, style: const TextStyle(fontSize: 13.5, color: _muted)),
+          Container(
+            width: 26,
+            height: 26,
+            decoration: BoxDecoration(
+              color: c.surfaceAlt,
+              borderRadius: BorderRadius.circular(10),
+            ),
+            child: Icon(icon, size: 15, color: c.muted),
+          ),
+          const SizedBox(width: 12),
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 14,
+              fontWeight: FontWeight.w500,
+              color: c.ink,
+            ),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Text(
@@ -529,7 +537,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
               style: TextStyle(
                 fontSize: 14,
                 fontWeight: hasVal ? FontWeight.w600 : FontWeight.w400,
-                color: hasVal ? _ink : const Color(0xFF94A3B8),
+                color: hasVal ? c.muted : c.faint,
+                fontStyle: hasVal ? FontStyle.normal : FontStyle.italic,
               ),
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
@@ -539,4 +548,67 @@ class _DashboardScreenState extends State<DashboardScreen> {
       ),
     );
   }
+}
+
+class _RoleChip extends StatelessWidget {
+  final String role;
+  const _RoleChip(this.role);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.dc;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+      decoration: BoxDecoration(
+        color: c.surfaceAlt,
+        borderRadius: BorderRadius.circular(999),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: c.accent, shape: BoxShape.circle),
+          ),
+          const SizedBox(width: 6),
+          Text(
+            role.toUpperCase(),
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.6,
+              color: c.ink,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Grid kotak-kotak tipis untuk banner profil.
+class _GridPainter extends CustomPainter {
+  final Color color;
+  static const double cell = 16;
+
+  _GridPainter({required this.color});
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint()
+      ..color = color.withValues(alpha: 0.22)
+      ..strokeWidth = 1;
+
+    for (double x = 0; x <= size.width; x += cell) {
+      canvas.drawLine(Offset(x, 0), Offset(x, size.height), paint);
+    }
+    for (double y = 0; y <= size.height; y += cell) {
+      canvas.drawLine(Offset(0, y), Offset(size.width, y), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_GridPainter old) =>
+      old.color != color;
 }

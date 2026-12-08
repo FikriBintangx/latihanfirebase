@@ -1,6 +1,8 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/models/user_profile.dart';
+import 'package:login_firebase/theme/app_theme.dart';
 
 /// Halaman ubah profil → PUT /api/me
 class ProfileScreen extends StatefulWidget {
@@ -13,13 +15,6 @@ class ProfileScreen extends StatefulWidget {
 }
 
 class _ProfileScreenState extends State<ProfileScreen> {
-  static const _bg = Color(0xFFF6F7FB);
-  static const _surface = Color(0xFFFFFFFF);
-  static const _border = Color(0xFFE2E8F0);
-  static const _ink = Color(0xFF0F172A);
-  static const _muted = Color(0xFF64748B);
-  static const _accent = Color(0xFF2563EB);
-
   final _formKey = GlobalKey<FormState>();
   late final _name = TextEditingController(text: widget.profile.name);
   late final _nim = TextEditingController(text: widget.profile.nim);
@@ -50,10 +45,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Profil berhasil disimpan'),
-          behavior: SnackBarBehavior.floating,
-        ),
+        const SnackBar(content: Text('Profil berhasil disimpan')),
       );
       Navigator.pop(context, updated);
     } on ApiException catch (e) {
@@ -80,74 +72,39 @@ class _ProfileScreenState extends State<ProfileScreen> {
   InputDecoration _inputDeco(String label, IconData icon, {String? errorText}) {
     return InputDecoration(
       labelText: label,
-      prefixIcon: Icon(icon, size: 20, color: _muted),
-      filled: true,
-      fillColor: _surface,
+      prefixIcon: Icon(icon, size: 20),
       errorText: errorText,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-      border: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border),
-      ),
-      enabledBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _border),
-      ),
-      focusedBorder: OutlineInputBorder(
-        borderRadius: BorderRadius.circular(12),
-        borderSide: const BorderSide(color: _accent, width: 1.5),
-      ),
     );
   }
 
   @override
   Widget build(BuildContext context) {
+    final c = context.dc;
     return Scaffold(
-      backgroundColor: _bg,
-      appBar: AppBar(
-        backgroundColor: _surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _border),
-        ),
-        title: const Text(
-          'Profil Saya',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-          ),
-        ),
-      ),
+      appBar: AppBar(title: const Text('Profil Saya')),
       body: Form(
         key: _formKey,
         child: ListView(
-          padding: const EdgeInsets.fromLTRB(20, 20, 20, 32),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
           children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              decoration: BoxDecoration(
-                color: _surface,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: _border),
-              ),
+            const SectionLabel('Akun'),
+            DCard(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
               child: Row(
                 children: [
-                  const Icon(Icons.email_outlined, size: 18, color: _muted),
+                  Icon(Icons.alternate_email_rounded, size: 18, color: c.muted),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       widget.profile.email,
-                      style: const TextStyle(
+                      style: TextStyle(
                         fontSize: 14,
-                        fontWeight: FontWeight.w500,
-                        color: _ink,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
                       ),
                     ),
                   ),
+                  Icon(Icons.lock_rounded, size: 16, color: c.faint),
                 ],
               ),
             ),
@@ -156,34 +113,32 @@ class _ProfileScreenState extends State<ProfileScreen> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: const Color(0xFFFEF2F2),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: const Color(0xFFFECACA)),
+                  color: c.dangerSoft,
+                  borderRadius: BorderRadius.circular(16),
                 ),
                 child: Row(
                   children: [
-                    const Icon(Icons.error_outline_rounded,
-                        color: Color(0xFFDC2626), size: 20),
+                    Icon(Icons.error_outline_rounded,
+                        color: c.danger, size: 20),
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
                         _error!,
-                        style: const TextStyle(
-                          fontSize: 13,
-                          color: Color(0xFFB91C1C),
-                        ),
+                        style: TextStyle(fontSize: 13, color: c.danger),
                       ),
                     ),
                   ],
                 ),
               ),
             ],
-            const SizedBox(height: 16),
+            const SizedBox(height: 20),
+            const SectionLabel('Data Mahasiswa'),
             TextFormField(
               controller: _name,
+              style: TextStyle(color: c.ink),
               decoration: _inputDeco(
                 'Nama lengkap',
-                Icons.person_outline_rounded,
+                Icons.person_rounded,
                 errorText: _serverErrors['name'],
               ),
               validator: _required,
@@ -191,9 +146,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _nim,
+              style: TextStyle(color: c.ink),
               decoration: _inputDeco(
                 'NIM',
-                Icons.badge_outlined,
+                Icons.badge_rounded,
                 errorText: _serverErrors['nim'],
               ),
               validator: _required,
@@ -201,9 +157,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             const SizedBox(height: 12),
             TextFormField(
               controller: _prodi,
+              style: TextStyle(color: c.ink),
               decoration: _inputDeco(
                 'Program Studi',
-                Icons.school_outlined,
+                Icons.school_rounded,
                 errorText: _serverErrors['prodi'],
               ),
               validator: _required,
@@ -212,9 +169,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
             TextFormField(
               controller: _angkatan,
               keyboardType: TextInputType.number,
+              style: TextStyle(color: c.ink),
               decoration: _inputDeco(
                 'Angkatan (contoh: 2024)',
-                Icons.calendar_today_outlined,
+                Icons.calendar_month_rounded,
                 errorText: _serverErrors['angkatan'],
               ),
             ),
@@ -222,41 +180,28 @@ class _ProfileScreenState extends State<ProfileScreen> {
             TextFormField(
               controller: _phone,
               keyboardType: TextInputType.phone,
+              style: TextStyle(color: c.ink),
               decoration: _inputDeco(
                 'No. HP',
-                Icons.phone_outlined,
+                Icons.phone_rounded,
                 errorText: _serverErrors['phone'],
               ),
             ),
             const SizedBox(height: 24),
-            SizedBox(
-              height: 50,
-              child: FilledButton.icon(
-                onPressed: _saving ? null : _save,
-                icon: _saving
-                    ? const SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
-                      )
-                    : const Icon(Icons.check_rounded, size: 20),
-                label: Text(
-                  _saving ? 'Menyimpan...' : 'Simpan Perubahan',
-                  style: const TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  backgroundColor: _accent,
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
+            FilledButton.icon(
+              onPressed: _saving ? null : _save,
+              style: FilledButton.styleFrom(
+                minimumSize: const Size.fromHeight(50),
+                disabledBackgroundColor: c.accent.withValues(alpha: 0.6),
+                disabledForegroundColor: Colors.white,
               ),
+              icon: _saving
+                  ? const CupertinoActivityIndicator(
+                      radius: 10,
+                      color: Colors.white,
+                    )
+                  : const Icon(Icons.check_rounded, size: 20),
+              label: Text(_saving ? 'Menyimpan...' : 'Simpan Perubahan'),
             ),
           ],
         ),

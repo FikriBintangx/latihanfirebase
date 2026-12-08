@@ -1,7 +1,9 @@
+import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/models/app_notification.dart';
 import 'package:login_firebase/notification_detail_screen.dart';
+import 'package:login_firebase/theme/app_theme.dart';
 
 /// Kotak Masuk → GET /api/me/notifications
 class InboxScreen extends StatefulWidget {
@@ -12,13 +14,6 @@ class InboxScreen extends StatefulWidget {
 }
 
 class _InboxScreenState extends State<InboxScreen> {
-  static const _bg = Color(0xFFF6F7FB);
-  static const _surface = Color(0xFFFFFFFF);
-  static const _border = Color(0xFFE2E8F0);
-  static const _ink = Color(0xFF0F172A);
-  static const _muted = Color(0xFF64748B);
-  static const _accent = Color(0xFF2563EB);
-
   late Future<NotificationPage> _future;
   bool _unreadOnly = false;
 
@@ -30,7 +25,9 @@ class _InboxScreenState extends State<InboxScreen> {
 
   Future<void> _reload() async {
     final future = ApiService.getNotifications(unreadOnly: _unreadOnly);
-    setState(() => _future = future);
+    setState(() {
+      _future = future;
+    });
     await future;
   }
 
@@ -41,10 +38,7 @@ class _InboxScreenState extends State<InboxScreen> {
     } on ApiException catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(e.message),
-          behavior: SnackBarBehavior.floating,
-        ),
+        SnackBar(content: Text(e.message)),
       );
     }
   }
@@ -69,28 +63,13 @@ class _InboxScreenState extends State<InboxScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.dc;
     return Scaffold(
-      backgroundColor: _bg,
       appBar: AppBar(
-        backgroundColor: _surface,
-        surfaceTintColor: Colors.transparent,
-        elevation: 0,
-        bottom: const PreferredSize(
-          preferredSize: Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: _border),
-        ),
-        title: const Text(
-          'Kotak Masuk',
-          style: TextStyle(
-            color: _ink,
-            fontSize: 18,
-            fontWeight: FontWeight.w700,
-            letterSpacing: -0.3,
-          ),
-        ),
+        title: const Text('Kotak Masuk'),
         actions: [
           IconButton(
-            icon: const Icon(Icons.done_all_rounded, color: _accent),
+            icon: Icon(Icons.done_all_rounded, color: c.accent),
             tooltip: 'Tandai semua dibaca',
             onPressed: _markAllRead,
           ),
@@ -99,24 +78,31 @@ class _InboxScreenState extends State<InboxScreen> {
       ),
       body: Column(
         children: [
+          // Segmented filter ala tab Discord
           Padding(
-            padding: const EdgeInsets.fromLTRB(20, 14, 20, 6),
-            child: Row(
-              children: [
-                _filterPill('Semua', !_unreadOnly, () {
-                  if (_unreadOnly) {
-                    _unreadOnly = false;
-                    _reload();
-                  }
-                }),
-                const SizedBox(width: 8),
-                _filterPill('Belum dibaca', _unreadOnly, () {
-                  if (!_unreadOnly) {
-                    _unreadOnly = true;
-                    _reload();
-                  }
-                }),
-              ],
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 10),
+            child: Container(
+              padding: const EdgeInsets.all(4),
+              decoration: BoxDecoration(
+                color: c.surfaceAlt,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                children: [
+                  _segment('Semua', !_unreadOnly, () {
+                    if (_unreadOnly) {
+                      _unreadOnly = false;
+                      _reload();
+                    }
+                  }),
+                  _segment('Belum dibaca', _unreadOnly, () {
+                    if (!_unreadOnly) {
+                      _unreadOnly = true;
+                      _reload();
+                    }
+                  }),
+                ],
+              ),
             ),
           ),
           Expanded(
@@ -124,9 +110,9 @@ class _InboxScreenState extends State<InboxScreen> {
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(
-                        strokeWidth: 2.5, color: _accent),
+                  return Center(
+                    child:
+                        CupertinoActivityIndicator(radius: 13, color: c.faint),
                   );
                 }
                 if (snapshot.hasError) {
@@ -137,120 +123,49 @@ class _InboxScreenState extends State<InboxScreen> {
                 }
                 final items = snapshot.data!.items;
                 return RefreshIndicator(
-                  color: _accent,
+                  color: c.accent,
+                  backgroundColor: c.surface,
                   onRefresh: _reload,
                   child: items.isEmpty
                       ? ListView(
-                          children: const [
-                            SizedBox(height: 120),
-                            Icon(Icons.notifications_off_outlined,
-                                size: 48, color: Color(0xFF94A3B8)),
-                            SizedBox(height: 12),
+                          children: [
+                            const SizedBox(height: 110),
+                            Center(
+                              child: Container(
+                                width: 84,
+                                height: 84,
+                                decoration: BoxDecoration(
+                                  color: c.surfaceAlt,
+                                  shape: BoxShape.circle,
+                                ),
+                                child: Icon(Icons.notifications_off_rounded,
+                                    size: 40, color: c.faint),
+                              ),
+                            ),
+                            const SizedBox(height: 16),
                             Center(
                               child: Text(
                                 'Belum ada notifikasi',
                                 style: TextStyle(
-                                  fontSize: 15,
-                                  fontWeight: FontWeight.w600,
-                                  color: _muted,
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.w700,
+                                  color: c.ink,
                                 ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Center(
+                              child: Text(
+                                'Sepi banget di sini... 🦗',
+                                style: TextStyle(fontSize: 13, color: c.muted),
                               ),
                             ),
                           ],
                         )
-                      : ListView.separated(
-                          padding: const EdgeInsets.fromLTRB(20, 8, 20, 28),
+                      : ListView.builder(
+                          padding: const EdgeInsets.fromLTRB(8, 0, 8, 28),
                           itemCount: items.length,
-                          separatorBuilder: (_, _) =>
-                              const SizedBox(height: 10),
-                          itemBuilder: (context, i) {
-                            final n = items[i];
-                            return InkWell(
-                              onTap: () => _open(n),
-                              borderRadius: BorderRadius.circular(14),
-                              child: Container(
-                                padding: const EdgeInsets.all(14),
-                                decoration: BoxDecoration(
-                                  color: _surface,
-                                  borderRadius: BorderRadius.circular(14),
-                                  border: Border.all(
-                                    color: n.isRead
-                                        ? _border
-                                        : const Color(0xFFBFDBFE),
-                                  ),
-                                ),
-                                child: Row(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Container(
-                                      width: 40,
-                                      height: 40,
-                                      decoration: BoxDecoration(
-                                        color: n.isRead
-                                            ? const Color(0xFFF1F5F9)
-                                            : const Color(0xFFEFF6FF),
-                                        borderRadius: BorderRadius.circular(20),
-                                      ),
-                                      child: Icon(
-                                        n.isRead
-                                            ? Icons.drafts_outlined
-                                            : Icons.mark_email_unread_rounded,
-                                        size: 20,
-                                        color: n.isRead ? _muted : _accent,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 12),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Row(
-                                            children: [
-                                              Expanded(
-                                                child: Text(
-                                                  n.title,
-                                                  style: TextStyle(
-                                                    fontSize: 14.5,
-                                                    fontWeight: n.isRead
-                                                        ? FontWeight.w500
-                                                        : FontWeight.w700,
-                                                    color: _ink,
-                                                  ),
-                                                  maxLines: 1,
-                                                  overflow:
-                                                      TextOverflow.ellipsis,
-                                                ),
-                                              ),
-                                              const SizedBox(width: 8),
-                                              Text(
-                                                _formatTime(n.createdAt),
-                                                style: const TextStyle(
-                                                  fontSize: 11.5,
-                                                  color: _muted,
-                                                ),
-                                              ),
-                                            ],
-                                          ),
-                                          const SizedBox(height: 4),
-                                          Text(
-                                            n.body,
-                                            maxLines: 2,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: const TextStyle(
-                                              fontSize: 13,
-                                              color: _muted,
-                                              height: 1.35,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            );
-                          },
+                          itemBuilder: (context, i) => _tile(items[i]),
                         ),
                 );
               },
@@ -261,23 +176,129 @@ class _InboxScreenState extends State<InboxScreen> {
     );
   }
 
-  Widget _filterPill(String label, bool active, VoidCallback onTap) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(999),
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 7),
-        decoration: BoxDecoration(
-          color: active ? _accent : _surface,
-          borderRadius: BorderRadius.circular(999),
-          border: Border.all(color: active ? _accent : _border),
+  /// Baris notifikasi gaya daftar DM Discord.
+  Widget _tile(AppNotification n) {
+    final c = context.dc;
+    final unread = !n.isRead;
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Material(
+        color: unread ? c.surface : Colors.transparent,
+        borderRadius: BorderRadius.circular(20),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => _open(n),
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(4, 10, 12, 10),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // Pill indikator belum dibaca (seperti unread channel Discord)
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 200),
+                  width: 4,
+                  height: unread ? 22 : 0,
+                  margin: const EdgeInsets.only(top: 9, right: 8),
+                  decoration: BoxDecoration(
+                    color: c.ink,
+                    borderRadius: const BorderRadius.horizontal(
+                      right: Radius.circular(4),
+                    ),
+                  ),
+                ),
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: unread ? c.accent : c.surfaceAlt,
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    unread
+                        ? Icons.mark_email_unread_rounded
+                        : Icons.drafts_rounded,
+                    size: 20,
+                    color: unread ? Colors.white : c.faint,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              n.title,
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight:
+                                    unread ? FontWeight.w700 : FontWeight.w500,
+                                color: unread ? c.ink : c.muted,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Text(
+                            _formatTime(n.createdAt),
+                            style: TextStyle(fontSize: 11.5, color: c.faint),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        n.body,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 13.5,
+                          color: unread ? c.muted : c.faint,
+                          height: 1.35,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
-        child: Text(
-          label,
-          style: TextStyle(
-            fontSize: 13,
-            fontWeight: FontWeight.w600,
-            color: active ? Colors.white : _muted,
+      ),
+    );
+  }
+
+  Widget _segment(String label, bool active, VoidCallback onTap) {
+    final c = context.dc;
+    return Expanded(
+      child: GestureDetector(
+        onTap: onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 200),
+          padding: const EdgeInsets.symmetric(vertical: 9),
+          decoration: BoxDecoration(
+            color: active ? c.surface : Colors.transparent,
+            borderRadius: BorderRadius.circular(999),
+            boxShadow: active && !context.isDark
+                ? const [
+                    BoxShadow(
+                      color: Color(0x14000000),
+                      blurRadius: 6,
+                      offset: Offset(0, 2),
+                    ),
+                  ]
+                : null,
+          ),
+          child: Text(
+            label,
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 13.5,
+              fontWeight: FontWeight.w700,
+              color: active ? c.ink : c.muted,
+            ),
           ),
         ),
       ),
@@ -293,26 +314,20 @@ class _ErrorView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.dc;
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.cloud_off_rounded,
-                size: 48, color: Color(0xFF94A3B8)),
+            Icon(Icons.cloud_off_rounded, size: 48, color: c.faint),
             const SizedBox(height: 12),
             Text(message,
                 textAlign: TextAlign.center,
-                style: const TextStyle(color: Color(0xFF64748B))),
+                style: TextStyle(color: c.muted)),
             const SizedBox(height: 14),
-            FilledButton(
-              onPressed: onRetry,
-              style: FilledButton.styleFrom(
-                backgroundColor: const Color(0xFF2563EB),
-              ),
-              child: const Text('Coba lagi'),
-            ),
+            FilledButton(onPressed: onRetry, child: const Text('Coba lagi')),
           ],
         ),
       ),
