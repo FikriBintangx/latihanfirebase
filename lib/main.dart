@@ -2,9 +2,9 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:login_firebase/fcm_token_card.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_service.dart';
+import 'package:login_firebase/screens/dashboard_screen.dart';
 import 'package:login_firebase/splash_screen.dart';
 
 const String kStudentName = 'Fikri Bintang Purnomo';
@@ -64,7 +64,11 @@ class AuthWrapper extends StatelessWidget {
           );
         }
         if (snapshot.hasData) {
-          return UserInfoScreen(user: snapshot.data!);
+          // [Materi 9] Dashboard baru yang terhubung ke backend API
+          return DashboardScreen(
+            key: ValueKey(snapshot.data!.uid), // ganti akun → layar baru
+            user: snapshot.data!,
+          );
         }
         return const LoginScreen();
       },
@@ -329,197 +333,3 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 }
 
-/// Halaman Dashboard User setelah login berhasil.
-class UserInfoScreen extends StatelessWidget {
-  final User user;
-
-  const UserInfoScreen({super.key, required this.user});
-
-  Future<void> _logout() async {
-    await FirebaseAuth.instance.signOut();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final displayName = user.displayName?.trim().isNotEmpty == true
-        ? user.displayName!
-        : kStudentName;
-
-    return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dashboard User'),
-        centerTitle: true,
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.logout_rounded),
-            onPressed: _logout,
-            tooltip: 'Logout',
-          ),
-        ],
-      ),
-      body: SingleChildScrollView(
-        padding: const EdgeInsets.all(20),
-        child: Center(
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 480),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [
-                Container(
-                  padding: const EdgeInsets.all(3),
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    border: Border.all(
-                      color: const Color(0xFF2563EB),
-                      width: 2.5,
-                    ),
-                  ),
-                  child: ClipOval(
-                    child: SizedBox(
-                      width: 104,
-                      height: 104,
-                      child: (user.photoURL != null &&
-                              user.photoURL!.isNotEmpty)
-                          ? Image.network(
-                              user.photoURL!,
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Image.asset(
-                                kProfileAsset,
-                                fit: BoxFit.cover,
-                              ),
-                            )
-                          : Image.asset(kProfileAsset, fit: BoxFit.cover),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Text(
-                  'Login Berhasil!',
-                  style: TextStyle(
-                    fontSize: 22,
-                    fontWeight: FontWeight.w800,
-                    color: Color(0xFF0F172A),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  displayName,
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w700,
-                    color: Color(0xFF2563EB),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'NIM: $kStudentNim • $kStudentClass',
-                  style: TextStyle(
-                    fontSize: 13,
-                    color: Color(0xFF64748B),
-                  ),
-                ),
-                const SizedBox(height: 20),
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(20),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(20),
-                    border: Border.all(color: const Color(0xFFE6EAF2)),
-                  ),
-                  child: Column(
-                    children: [
-                      _InfoRow(
-                        icon: Icons.fingerprint_rounded,
-                        label: 'UID',
-                        value: user.uid,
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: Icons.badge_outlined,
-                        label: 'Mahasiswa',
-                        value: '$kStudentName ($kStudentNim)',
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: Icons.email_outlined,
-                        label: 'Email',
-                        value: user.email ?? 'Tidak ada email',
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: user.emailVerified
-                            ? Icons.verified_outlined
-                            : Icons.info_outline_rounded,
-                        label: 'Status Email',
-                        value: user.emailVerified
-                            ? 'Terverifikasi'
-                            : 'Belum terverifikasi',
-                      ),
-                      const Divider(height: 24),
-                      _InfoRow(
-                        icon: Icons.access_time_rounded,
-                        label: 'Terakhir Login',
-                        value:
-                            user.metadata.lastSignInTime?.toLocal().toString() ??
-                                '-',
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const FcmTokenCard(),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _InfoRow extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final String value;
-
-  const _InfoRow({
-    required this.icon,
-    required this.label,
-    required this.value,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Icon(icon, color: const Color(0xFF2563EB), size: 20),
-        const SizedBox(width: 12),
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                label,
-                style: const TextStyle(
-                  fontSize: 12,
-                  color: Color(0xFF64748B),
-                ),
-              ),
-              const SizedBox(height: 2),
-              Text(
-                value,
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w500,
-                  color: Color(0xFF0F172A),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-}

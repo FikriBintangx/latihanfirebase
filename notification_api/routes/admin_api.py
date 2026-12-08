@@ -6,6 +6,7 @@ Semua endpoint di sini wajib header:  X-API-Key: <ADMIN_API_KEY dari .env>
 |--------|-----------------------------|---------------------------------------------|
 | GET    | /api/stats                  | ringkasan jumlah data                       |
 | GET    | /api/users                  | daftar user (?search=&prodi=&role=&angkatan=)|
+| POST   | /api/users                  | tambah user baru                            |
 | GET    | /api/users/<id>             | detail user + device + statistik            |
 | PUT    | /api/users/<id>             | ubah data user (termasuk role & is_active)  |
 | DELETE | /api/users/<id>             | hapus user                                  |
@@ -17,6 +18,7 @@ Semua endpoint di sini wajib header:  X-API-Key: <ADMIN_API_KEY dari .env>
 | POST   | /api/notifications          | KIRIM notifikasi (FCM) + simpan ke database |
 """
 import json
+import uuid
 
 from flask import Blueprint, request
 from pymysql.err import IntegrityError
@@ -79,6 +81,38 @@ def list_users():
     return ok([clean_user(r) for r in rows], total=len(rows))
 
 
+@bp.post("/users")
+def create_user():
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error("Body harus JSON object", 400)
+
+    email = str(body.get("email") or "").strip()
+    firebase_uid = str(body.get("firebase_uid") or "").strip() or f"manual-{uuid.uuid4().hex[:16]}"
+    data, errors = validate_profile(body, admin=True)
+
+    if not email or "@" not in email or len(email) > 255:
+        errors["email"] = "Email wajib diisi dan harus valid"
+    if len(firebase_uid) > 128:
+        errors["firebase_uid"] = "Firebase UID maksimal 128 karakter"
+    if errors:
+        return error("Data tidak valid", 422, errors)
+
+    cols = ["firebase_uid", "email", *data.keys()]
+    vals = [firebase_uid, email, *data.values()]
+    placeholders = ", ".join(["%s"] * len(cols))
+    try:
+        execute(f"INSERT INTO users ({', '.join(cols)}) VALUES ({placeholders})", tuple(vals))
+    except IntegrityError as e:
+        msg = str(e).lower()
+        if "nim" in msg:
+            return error("NIM sudah dipakai user lain", 409, {"nim": "NIM sudah terdaftar"})
+        return error("Firebase UID sudah terdaftar", 409, {"firebase_uid": "Firebase UID sudah terdaftar"})
+
+    created = clean_user(query_one(f"SELECT {USER_FIELDS} FROM users WHERE firebase_uid = %s", (firebase_uid,)))
+    return ok(created, "User berhasil ditambahkan", 201)
+
+
 @bp.get("/users/<int:user_id>")
 def get_user(user_id):
     user = clean_user(query_one(f"SELECT {USER_FIELDS} FROM users WHERE id = %s", (user_id,)))
@@ -106,6 +140,12 @@ def update_user(user_id):
     if not isinstance(body, dict):
         return error("Body harus JSON object", 400)
     data, errors = validate_profile(body, admin=True)
+    if "email" in body:
+        email = str(body.get("email") or "").strip()
+        if not email or "@" not in email or len(email) > 255:
+            errors["email"] = "Email wajib diisi dan harus valid"
+        else:
+            data["email"] = email
     if errors:
         return error("Data tidak valid", 422, errors)
     if not data:

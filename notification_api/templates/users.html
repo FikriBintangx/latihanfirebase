@@ -11,6 +11,7 @@
             <option>mahasiswa</option><option>dosen</option><option>admin</option>
         </select>
         <button class="small" id="btnSearch">Cari</button>
+        <button class="small" id="btnAdd" style="margin-left:auto">+ Tambah User</button>
     </div>
     <p class="muted" id="info"></p>
     <div class="table-wrap">
@@ -22,20 +23,22 @@
 </div>
 
 <div class="card" id="editCard" hidden>
-    <h2>Ubah User <span class="muted" id="editEmail"></span></h2>
+    <h2 id="formTitle">Ubah User <span class="muted" id="editEmail"></span></h2>
     <form id="editForm">
         <div class="row">
-            <div><label>Nama</label><input id="fName"></div>
-            <div><label>NIM</label><input id="fNim"></div>
-            <div><label>Prodi</label><input id="fProdi"></div>
-            <div><label>Angkatan</label><input id="fAngkatan" type="number"></div>
-            <div><label>No. HP</label><input id="fPhone"></div>
+            <div><label>Email *</label><input id="fEmail" type="email" required placeholder="nama@kampus.ac.id"></div>
+            <div><label>Nama</label><input id="fName" placeholder="Nama lengkap"></div>
+            <div><label>NIM</label><input id="fNim" placeholder="Contoh: 1122140142"></div>
+            <div><label>Prodi</label><input id="fProdi" placeholder="Contoh: Teknik Informatika"></div>
+            <div><label>Angkatan</label><input id="fAngkatan" type="number" placeholder="2024"></div>
+            <div><label>No. HP</label><input id="fPhone" placeholder="08xxxxxxxxxx"></div>
             <div><label>Role</label>
                 <select id="fRole"><option>mahasiswa</option><option>dosen</option><option>admin</option></select></div>
+            <div id="uidWrap" hidden><label>Firebase UID (opsional)</label><input id="fUid" placeholder="Kosongkan untuk auto-generate"></div>
         </div>
-        <label><input type="checkbox" id="fActive" style="width:auto"> Akun aktif</label>
+        <label><input type="checkbox" id="fActive" style="width:auto" checked> Akun aktif</label>
         <p class="muted" id="fDevices"></p>
-        <button type="submit">Simpan</button>
+        <button type="submit" id="btnSave">Simpan</button>
         <button type="button" class="secondary" id="btnCancel">Batal</button>
         <button type="button" class="danger" id="btnDelete">Hapus User</button>
     </form>
@@ -77,10 +80,33 @@ async function loadUsers() {
         </tr>`).join('') || '<tr><td colspan="8" class="muted">Tidak ada data</td></tr>';
 }
 
+function openCreate() {
+    currentId = null;
+    $('formTitle').innerHTML = 'Tambah User Baru';
+    $('fEmail').value = '';
+    $('fName').value = '';
+    $('fNim').value = '';
+    $('fProdi').value = '';
+    $('fAngkatan').value = '';
+    $('fPhone').value = '';
+    $('fRole').value = 'mahasiswa';
+    $('fUid').value = '';
+    $('fActive').checked = true;
+    $('uidWrap').hidden = false;
+    $('btnDelete').hidden = true;
+    $('btnSave').textContent = 'Tambah User';
+    $('fDevices').textContent = '';
+    $('editMsg').hidden = true;
+    $('editCard').hidden = false;
+    $('editCard').scrollIntoView({ behavior: 'smooth' });
+    $('fEmail').focus();
+}
+
 async function openUser(id) {
     const { data: u } = await api('GET', `/api/users/${id}`);
     currentId = id;
-    $('editEmail').textContent = u.email;
+    $('formTitle').innerHTML = `Ubah User <span class="muted" id="editEmail">${esc(u.email)}</span>`;
+    $('fEmail').value = u.email || '';
     $('fName').value = u.name || '';
     $('fNim').value = u.nim || '';
     $('fProdi').value = u.prodi || '';
@@ -88,12 +114,17 @@ async function openUser(id) {
     $('fPhone').value = u.phone || '';
     $('fRole').value = u.role;
     $('fActive').checked = u.is_active;
+    $('uidWrap').hidden = true;
+    $('btnDelete').hidden = false;
+    $('btnSave').textContent = 'Simpan';
     $('fDevices').textContent = `${u.devices.length} device · menerima ${u.notification_stats.received} notifikasi, ` +
         `${u.notification_stats.read_count} sudah dibaca`;
     $('editMsg').hidden = true;
     $('editCard').hidden = false;
     $('editCard').scrollIntoView({ behavior: 'smooth' });
 }
+
+$('btnAdd').addEventListener('click', openCreate);
 
 $('rows').addEventListener('click', (e) => {
     const tr = e.target.closest('tr[data-id]');
@@ -102,14 +133,24 @@ $('rows').addEventListener('click', (e) => {
 
 $('editForm').addEventListener('submit', async (e) => {
     e.preventDefault();
+    const payload = {
+        email: $('fEmail').value,
+        name: $('fName').value, nim: $('fNim').value, prodi: $('fProdi').value,
+        angkatan: $('fAngkatan').value || null, phone: $('fPhone').value,
+        role: $('fRole').value, is_active: $('fActive').checked,
+    };
     try {
-        await api('PUT', `/api/users/${currentId}`, {
-            name: $('fName').value, nim: $('fNim').value, prodi: $('fProdi').value,
-            angkatan: $('fAngkatan').value || null, phone: $('fPhone').value,
-            role: $('fRole').value, is_active: $('fActive').checked,
-        });
-        showMessage($('editMsg'), 'Data user tersimpan', 'ok');
-        loadUsers(); loadProdi();
+        if (currentId === null) {
+            if ($('fUid').value.trim()) payload.firebase_uid = $('fUid').value.trim();
+            const res = await api('POST', '/api/users', payload);
+            showMessage($('editMsg'), 'User baru berhasil ditambahkan', 'ok');
+            await Promise.all([loadUsers(), loadProdi()]);
+            if (res.data && res.data.id) openUser(res.data.id);
+        } else {
+            await api('PUT', `/api/users/${currentId}`, payload);
+            showMessage($('editMsg'), 'Data user tersimpan', 'ok');
+            loadUsers(); loadProdi();
+        }
     } catch (err) {
         const detail = err.errors ? ' — ' + Object.values(err.errors).join(', ') : '';
         showMessage($('editMsg'), err.message + detail, 'err');
