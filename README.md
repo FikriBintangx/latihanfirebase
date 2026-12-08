@@ -122,7 +122,7 @@
   </a>
 </p>
 
-<h3 align="center">SPLASH WAVE ANIMATION</h3>
+<h3 align="center">SPLASH SCREEN</h3>
 
 <p align="center">
   <a href="screenshots/01a_splash_logo_biru.png"><img src="screenshots/01a_splash_logo_biru.png" width="19%" alt="Splash Logo Biru" /></a>
