@@ -157,7 +157,7 @@ class AppTheme {
       extensions: [c],
       dividerColor: c.border,
       dividerTheme: DividerThemeData(color: c.border, thickness: 1, space: 1),
-      splashFactory: InkSparkle.splashFactory,
+      splashFactory: InkRipple.splashFactory, // InkSparkle pakai shader, berat di emulator
       appBarTheme: AppBarTheme(
         backgroundColor: c.bg,
         foregroundColor: c.ink,
