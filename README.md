@@ -105,3 +105,19 @@
     </td>
   </tr>
 </table>
+
+<br />
+<hr />
+<br />
+
+<h2 align="center">3. Integrasi Flutter REST API &amp; APK Release</h2>
+
+<p align="center">
+  <img src="screenshots/card_release_p9.svg" alt="Flutter REST API, CRUD User & APK Release" width="100%" />
+</p>
+
+<p align="center">
+  <a href="https://github.com/FikriBintangx/latihanfirebase/releases/latest">
+    <img src="https://img.shields.io/badge/Download_APK-GitHub_Release_v1.0.0-2563EB?style=for-the-badge&logo=android&logoColor=white" alt="Download APK Release" />
+  </a>
+</p>
