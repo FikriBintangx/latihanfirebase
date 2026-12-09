@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:login_firebase/auth_service.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:login_firebase/api/api_service.dart';
@@ -82,7 +83,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } on ApiException catch (e) {
       debugPrint('[API] Gagal menghapus device: $e');
     }
-    await FirebaseAuth.instance.signOut();
+    await AuthService.signOut();
   }
 
   Future<void> _openProfile(UserProfile profile) async {

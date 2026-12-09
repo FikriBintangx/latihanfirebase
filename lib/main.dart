@@ -3,6 +3,8 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:login_firebase/auth_service.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_service.dart';
 import 'package:login_firebase/screens/dashboard_screen.dart';
@@ -94,14 +96,20 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  final TextEditingController _nameController = TextEditingController();
   final TextEditingController _emailController = TextEditingController();
   final TextEditingController _passwordController = TextEditingController();
+  bool _isRegisterMode = false;
   bool _isLoading = false;
+  bool _isGoogleLoading = false;
   bool _obscurePassword = true;
   bool _rememberLogin = true;
   String? _errorMessage;
 
-  Future<void> _login() async {
+  bool get _busy => _isLoading || _isGoogleLoading;
+
+  Future<void> _submitEmailAuth() async {
+    final name = _nameController.text.trim();
     final email = _emailController.text.trim();
     final password = _passwordController.text.trim();
 
@@ -112,22 +120,41 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    if (_isRegisterMode && password.length < 6) {
+      setState(() {
+        _errorMessage = 'Password minimal 6 karakter.';
+      });
+      return;
+    }
+
     setState(() {
       _isLoading = true;
       _errorMessage = null;
     });
 
     try {
-      final credential = await FirebaseAuth.instance.signInWithEmailAndPassword(
-        email: email,
-        password: password,
-      );
-      if (!_rememberLogin && credential.user != null) {
-        await FirebaseAuth.instance.signOut();
+      if (_isRegisterMode) {
+        await AuthService.registerWithEmail(
+          email: email,
+          password: password,
+          displayName: name,
+        );
+      } else {
+        final credential =
+            await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
+        if (!_rememberLogin && credential.user != null) {
+          await AuthService.signOut();
+        }
       }
     } on FirebaseAuthException catch (e) {
       setState(() {
-        _errorMessage = e.message ?? 'Terjadi kesalahan saat login.';
+        _errorMessage = e.message ??
+            (_isRegisterMode
+                ? 'Terjadi kesalahan saat mendaftar.'
+                : 'Terjadi kesalahan saat login.');
       });
     } catch (e) {
       setState(() {
@@ -142,8 +169,44 @@ class _LoginScreenState extends State<LoginScreen> {
     }
   }
 
+  Future<void> _signInWithGoogle() async {
+    setState(() {
+      _isGoogleLoading = true;
+      _errorMessage = null;
+    });
+
+    try {
+      final credential = await AuthService.signInWithGoogle();
+      if (credential == null) {
+        // User membatalkan pilihan akun Google
+        return;
+      }
+    } on FirebaseAuthException catch (e) {
+      setState(() {
+        _errorMessage =
+            e.message ?? 'Gagal masuk dengan Google (${e.code}).';
+      });
+    } on GoogleSignInException catch (e) {
+      setState(() {
+        _errorMessage =
+            e.description ?? 'Google Sign-In gagal (${e.code.name}).';
+      });
+    } catch (e) {
+      setState(() {
+        _errorMessage = 'Gagal masuk dengan Google: $e';
+      });
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isGoogleLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   void dispose() {
+    _nameController.dispose();
     _emailController.dispose();
     _passwordController.dispose();
     super.dispose();
@@ -215,7 +278,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 18),
                             Text(
-                              'Selamat datang kembali!',
+                              _isRegisterMode
+                                  ? 'Buat akun baru'
+                                  : 'Selamat datang kembali!',
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 24,
@@ -226,7 +291,9 @@ class _LoginScreenState extends State<LoginScreen> {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Senang melihatmu lagi. Masuk untuk lanjut.',
+                              _isRegisterMode
+                                  ? 'Daftar dengan email atau akun Google.'
+                                  : 'Senang melihatmu lagi. Masuk untuk lanjut.',
                               textAlign: TextAlign.center,
                               style: TextStyle(fontSize: 14, color: c.muted),
                             ),
@@ -257,6 +324,19 @@ class _LoginScreenState extends State<LoginScreen> {
                               ),
                               const SizedBox(height: 16),
                             ],
+                            if (_isRegisterMode) ...[
+                              _fieldLabel('NAMA LENGKAP'),
+                              TextField(
+                                controller: _nameController,
+                                textCapitalization: TextCapitalization.words,
+                                textInputAction: TextInputAction.next,
+                                style: TextStyle(color: c.ink),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(Icons.person_outline_rounded),
+                                ),
+                              ),
+                              const SizedBox(height: 16),
+                            ],
                             _fieldLabel('EMAIL', required: true),
                             TextField(
                               controller: _emailController,
@@ -273,7 +353,8 @@ class _LoginScreenState extends State<LoginScreen> {
                               controller: _passwordController,
                               obscureText: _obscurePassword,
                               style: TextStyle(color: c.ink),
-                              onSubmitted: (_) => _isLoading ? null : _login(),
+                              onSubmitted: (_) =>
+                                  _busy ? null : _submitEmailAuth(),
                               decoration: InputDecoration(
                                 prefixIcon:
                                     const Icon(Icons.lock_outline_rounded),
@@ -289,54 +370,57 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                               ),
                             ),
-                            const SizedBox(height: 8),
-                            InkWell(
-                              borderRadius: BorderRadius.circular(12),
-                              onTap: _isLoading
-                                  ? null
-                                  : () => setState(
-                                        () => _rememberLogin = !_rememberLogin,
+                            if (!_isRegisterMode) ...[
+                              const SizedBox(height: 8),
+                              InkWell(
+                                borderRadius: BorderRadius.circular(12),
+                                onTap: _busy
+                                    ? null
+                                    : () => setState(
+                                          () =>
+                                              _rememberLogin = !_rememberLogin,
+                                        ),
+                                child: Padding(
+                                  padding:
+                                      const EdgeInsets.symmetric(vertical: 4),
+                                  child: Row(
+                                    children: [
+                                      Checkbox(
+                                        value: _rememberLogin,
+                                        onChanged: _busy
+                                            ? null
+                                            : (v) => setState(
+                                                  () => _rememberLogin =
+                                                      v ?? false,
+                                                ),
                                       ),
-                              child: Padding(
-                                padding:
-                                    const EdgeInsets.symmetric(vertical: 4),
-                                child: Row(
-                                  children: [
-                                    Checkbox(
-                                      value: _rememberLogin,
-                                      onChanged: _isLoading
-                                          ? null
-                                          : (v) => setState(
-                                                () => _rememberLogin =
-                                                    v ?? false,
-                                              ),
-                                    ),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text('Ingat saya',
-                                              style: TextStyle(
-                                                fontSize: 14,
-                                                fontWeight: FontWeight.w600,
-                                                color: c.ink,
-                                              )),
-                                          Text('Tetap masuk di perangkat ini',
-                                              style: TextStyle(
-                                                fontSize: 12,
-                                                color: c.muted,
-                                              )),
-                                        ],
+                                      Expanded(
+                                        child: Column(
+                                          crossAxisAlignment:
+                                              CrossAxisAlignment.start,
+                                          children: [
+                                            Text('Ingat saya',
+                                                style: TextStyle(
+                                                  fontSize: 14,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: c.ink,
+                                                )),
+                                            Text('Tetap masuk di perangkat ini',
+                                                style: TextStyle(
+                                                  fontSize: 12,
+                                                  color: c.muted,
+                                                )),
+                                          ],
+                                        ),
                                       ),
-                                    ),
-                                  ],
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                             const SizedBox(height: 18),
                             FilledButton(
-                              onPressed: _isLoading ? null : _login,
+                              onPressed: _busy ? null : _submitEmailAuth,
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(48),
                                 disabledBackgroundColor:
@@ -347,9 +431,106 @@ class _LoginScreenState extends State<LoginScreen> {
                                       radius: 10,
                                       color: Colors.white,
                                     )
-                                  : const Text('Masuk'),
+                                  : Text(_isRegisterMode ? 'Daftar' : 'Masuk'),
                             ),
-                            const SizedBox(height: 16),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: Divider(
+                                    color: c.faint.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                                Padding(
+                                  padding: const EdgeInsets.symmetric(
+                                      horizontal: 12),
+                                  child: Text(
+                                    'ATAU',
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      letterSpacing: 0.6,
+                                      color: c.faint,
+                                    ),
+                                  ),
+                                ),
+                                Expanded(
+                                  child: Divider(
+                                    color: c.faint.withValues(alpha: 0.25),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            OutlinedButton(
+                              onPressed: _busy ? null : _signInWithGoogle,
+                              style: OutlinedButton.styleFrom(
+                                minimumSize: const Size.fromHeight(48),
+                                side: BorderSide(
+                                  color: c.faint.withValues(alpha: 0.3),
+                                ),
+                                shape: RoundedRectangleBorder(
+                                  borderRadius: BorderRadius.circular(14),
+                                ),
+                                backgroundColor: context.isDark
+                                    ? const Color(0xFF2B2D31)
+                                    : Colors.white,
+                                foregroundColor: c.ink,
+                              ),
+                              child: _isGoogleLoading
+                                  ? CupertinoActivityIndicator(
+                                      radius: 10,
+                                      color: c.ink,
+                                    )
+                                  : Row(
+                                      mainAxisAlignment:
+                                          MainAxisAlignment.center,
+                                      children: [
+                                        const _GoogleGLogo(size: 18),
+                                        const SizedBox(width: 10),
+                                        Text(
+                                          _isRegisterMode
+                                              ? 'Daftar dengan Google'
+                                              : 'Lanjutkan dengan Google',
+                                          style: TextStyle(
+                                            fontSize: 14,
+                                            fontWeight: FontWeight.w600,
+                                            color: c.ink,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                Text(
+                                  _isRegisterMode
+                                      ? 'Sudah punya akun?'
+                                      : 'Belum punya akun?',
+                                  style:
+                                      TextStyle(fontSize: 13, color: c.muted),
+                                ),
+                                TextButton(
+                                  onPressed: _busy
+                                      ? null
+                                      : () => setState(() {
+                                            _isRegisterMode = !_isRegisterMode;
+                                            _errorMessage = null;
+                                          }),
+                                  child: Text(
+                                    _isRegisterMode ? 'Masuk' : 'Daftar',
+                                    style: TextStyle(
+                                      fontSize: 13,
+                                      fontWeight: FontWeight.w700,
+                                      color: c.accent,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 8),
                             Text(
                               'Firebase Auth & Cloud Messaging • Global Institute',
                               textAlign: TextAlign.center,
@@ -407,4 +588,65 @@ class _LoginThemeToggle extends StatelessWidget {
       ),
     );
   }
+}
+
+/// Logo Google "G" 4-warna tanpa perlu asset eksternal.
+class _GoogleGLogo extends StatelessWidget {
+  final double size;
+  const _GoogleGLogo({this.size = 18});
+
+  @override
+  Widget build(BuildContext context) {
+    return CustomPaint(
+      size: Size.square(size),
+      painter: _GoogleGPainter(),
+    );
+  }
+}
+
+class _GoogleGPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final strokeWidth = size.width * 0.2;
+    final rect = Rect.fromCircle(
+      center: Offset(size.width / 2, size.height / 2),
+      radius: (size.width - strokeWidth) / 2,
+    );
+
+    final paint = Paint()
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+
+    // Merah (atas)
+    paint.color = const Color(0xFFEA4335);
+    canvas.drawArc(rect, -2.55, 1.75, false, paint);
+
+    // Kuning (kiri)
+    paint.color = const Color(0xFFFBBC05);
+    canvas.drawArc(rect, 2.55, 1.18, false, paint);
+
+    // Hijau (bawah)
+    paint.color = const Color(0xFF34A853);
+    canvas.drawArc(rect, 0.78, 1.77, false, paint);
+
+    // Biru (kanan)
+    paint.color = const Color(0xFF4285F4);
+    canvas.drawArc(rect, -0.1, 0.92, false, paint);
+
+    // Garis horizontal biru ke tengah
+    final barPaint = Paint()
+      ..color = const Color(0xFF4285F4)
+      ..strokeWidth = strokeWidth
+      ..strokeCap = StrokeCap.butt;
+    final cy = size.height / 2;
+    canvas.drawLine(
+      Offset(size.width * 0.5, cy),
+      Offset(size.width * 0.96, cy),
+      barPaint,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
