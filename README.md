@@ -153,3 +153,11 @@
   <a href="screenshots/10_detail_notifikasi_light.png"><img src="screenshots/10_detail_notifikasi_light.png" width="16%" alt="Detail Notifikasi Light" /></a>
   <a href="screenshots/11_profil_light.png"><img src="screenshots/11_profil_light.png" width="16%" alt="Profil Light" /></a>
 </p>
+
+<h3 align="center">CONTOH TESTER 1</h3>
+
+<p align="center">
+  <a href="screenshots/16_tester1_push_banner.jpg"><img src="screenshots/16_tester1_push_banner.jpg" width="24%" alt="Tester 1 Push Notification Banner" /></a>
+  <a href="screenshots/15_tester1_kotak_masuk.jpg"><img src="screenshots/15_tester1_kotak_masuk.jpg" width="24%" alt="Tester 1 Kotak Masuk" /></a>
+  <a href="screenshots/14_tester1_detail_notifikasi.png"><img src="screenshots/14_tester1_detail_notifikasi.png" width="24%" alt="Tester 1 Detail Notifikasi" /></a>
+</p>
