@@ -7,6 +7,7 @@ import 'package:path_provider/path_provider.dart';
 
 import '../api/api_service.dart';
 import '../models/chat.dart';
+import '../theme/app_theme.dart';
 
 class ChatAttachment extends StatefulWidget {
   final ChatMessage message;
@@ -107,24 +108,66 @@ class _ChatAttachmentState extends State<ChatAttachment> {
     final ext = name.split('.').last.toLowerCase();
     final voice = ext == 'm4a';
     final playing = player?.state == PlayerState.playing;
-    return TextButton.icon(
-      onPressed: busy ? null : () => open(ext),
-      icon: busy
-          ? const SizedBox.square(
-              dimension: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          : Icon(
-              voice
-                  ? (playing ? Icons.pause_circle : Icons.play_circle)
-                  : ['jpg', 'jpeg', 'png', 'webp'].contains(ext)
-                  ? Icons.photo
-                  : Icons.file_download_outlined,
-            ),
-      label: Text(
-        voice ? (playing ? 'Jeda pesan suara' : 'Putar pesan suara') : name,
-        maxLines: 2,
-        overflow: TextOverflow.ellipsis,
+    final c = context.dc;
+    return Material(
+      color: c.bg,
+      borderRadius: BorderRadius.circular(10),
+      child: InkWell(
+        onTap: busy ? null : () => open(ext),
+        borderRadius: BorderRadius.circular(10),
+        child: Padding(
+          padding: const EdgeInsets.all(10),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (busy)
+                const SizedBox.square(
+                  dimension: 24,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              else
+                Icon(
+                  voice
+                      ? (playing
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_fill)
+                      : ['jpg', 'jpeg', 'png', 'webp'].contains(ext)
+                      ? Icons.image_outlined
+                      : Icons.insert_drive_file_outlined,
+                  size: 30,
+                  color: voice ? c.accent : c.muted,
+                ),
+              const SizedBox(width: 10),
+              Flexible(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      voice
+                          ? (playing ? 'Jeda pesan suara' : 'Pesan suara')
+                          : name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: c.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      voice
+                          ? (playing ? 'Sedang diputar' : 'Ketuk untuk memutar')
+                          : 'Ketuk untuk membuka',
+                      style: TextStyle(fontSize: 11, color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

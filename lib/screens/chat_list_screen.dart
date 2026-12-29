@@ -11,7 +11,7 @@ import 'package:login_firebase/theme/app_theme.dart';
 import 'package:login_firebase/utils/chat_format.dart';
 import 'package:login_firebase/widgets/chat_widgets.dart';
 
-/// Daftar percakapan (ala WhatsApp) dengan pencarian lokal & refresh otomatis.
+/// Daftar pesan langsung ala Discord dengan pencarian lokal & refresh otomatis.
 class ChatListScreen extends StatefulWidget {
   const ChatListScreen({super.key});
 
@@ -77,7 +77,9 @@ class _ChatListScreenState extends State<ChatListScreen> {
   Widget build(BuildContext context) {
     final c = context.dc;
     return Scaffold(
+      backgroundColor: c.surface,
       appBar: AppBar(
+        backgroundColor: c.surface,
         title: _searching
             ? TextField(
                 controller: _searchCtrl,
@@ -93,7 +95,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                   filled: false,
                 ),
               )
-            : const Text('Chat'),
+            : const Text('Pesan'),
         actions: [
           IconButton(
             tooltip: _searching ? 'Tutup pencarian' : 'Cari chat',
@@ -202,15 +204,38 @@ class _ChatListScreenState extends State<ChatListScreen> {
             color: c.accent,
             backgroundColor: c.surface,
             onRefresh: _refresh,
-            child: ListView.separated(
-              padding: const EdgeInsets.symmetric(vertical: 8),
-              itemCount: chats.length,
-              separatorBuilder: (_, _) =>
-                  Divider(height: 1, indent: 76, color: c.border),
-              itemBuilder: (context, index) => _ChatTile(
-                chat: chats[index],
-                onTap: () => _openRoom(chats[index]),
-              ),
+            child: ListView.builder(
+              padding: const EdgeInsets.fromLTRB(8, 8, 8, 88),
+              itemCount: chats.length + 1,
+              itemBuilder: (context, index) {
+                if (index == 0) {
+                  return Padding(
+                    padding: const EdgeInsets.fromLTRB(12, 8, 4, 6),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'PESAN LANGSUNG',
+                            style: TextStyle(
+                              color: c.muted,
+                              fontSize: 12,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: .4,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          onPressed: _openContacts,
+                          tooltip: 'Pesan langsung baru',
+                          icon: const Icon(Icons.add_rounded),
+                        ),
+                      ],
+                    ),
+                  );
+                }
+                final chat = chats[index - 1];
+                return _ChatTile(chat: chat, onTap: () => _openRoom(chat));
+              },
             ),
           );
         },
@@ -232,15 +257,16 @@ class _ChatTile extends StatelessWidget {
     final unread = chat.unreadCount;
 
     return InkWell(
+      borderRadius: BorderRadius.circular(10),
       onTap: onTap,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
             ChatAvatar(
               name: chat.displayTitle,
               photoUrl: chat.peer?.photoUrl,
-              radius: 24,
+              radius: 22,
               showOnlineDot: chat.peer != null,
               isOnline: chat.peer?.isOnline ?? false,
             ),
@@ -269,8 +295,9 @@ class _ChatTile extends StatelessWidget {
                           ChatFormat.chatListTime(last.createdAt),
                           style: TextStyle(
                             fontSize: 12,
-                            fontWeight:
-                                unread > 0 ? FontWeight.w700 : FontWeight.w400,
+                            fontWeight: unread > 0
+                                ? FontWeight.w700
+                                : FontWeight.w400,
                             color: unread > 0 ? c.accent : c.faint,
                           ),
                         ),
@@ -298,8 +325,9 @@ class _ChatTile extends StatelessWidget {
                           style: TextStyle(
                             fontSize: 13.5,
                             color: unread > 0 ? c.ink : c.muted,
-                            fontWeight:
-                                unread > 0 ? FontWeight.w600 : FontWeight.w400,
+                            fontWeight: unread > 0
+                                ? FontWeight.w600
+                                : FontWeight.w400,
                           ),
                         ),
                       ),
@@ -312,7 +340,7 @@ class _ChatTile extends StatelessWidget {
                             vertical: 2,
                           ),
                           decoration: BoxDecoration(
-                            color: c.accent,
+                            color: c.danger,
                             borderRadius: BorderRadius.circular(999),
                           ),
                           child: Text(

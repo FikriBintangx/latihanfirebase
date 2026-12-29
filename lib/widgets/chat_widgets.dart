@@ -42,7 +42,7 @@ class ChatAvatar extends StatelessWidget {
 
     final avatar = CircleAvatar(
       radius: radius,
-      backgroundColor: hasPhoto ? c.surfaceAlt : bg.withValues(alpha: 0.18),
+      backgroundColor: hasPhoto ? c.surfaceAlt : bg,
       backgroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
       child: hasPhoto
           ? null
@@ -51,7 +51,7 @@ class ChatAvatar extends StatelessWidget {
               style: TextStyle(
                 fontSize: radius * 0.78,
                 fontWeight: FontWeight.w800,
-                color: bg,
+                color: Colors.white,
               ),
             ),
     );
@@ -121,7 +121,7 @@ class StatusTick extends StatelessWidget {
   }
 }
 
-/// Chip pemisah tanggal di tengah ruang chat.
+/// Pemisah tanggal seperti timeline Discord.
 class DateChip extends StatelessWidget {
   final DateTime date;
   const DateChip({super.key, required this.date});
@@ -130,151 +130,218 @@ class DateChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.dc;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Center(
-        child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          decoration: BoxDecoration(
-            color: c.surfaceAlt,
-            borderRadius: BorderRadius.circular(999),
-            border: Border.all(color: c.border),
-          ),
-          child: Text(
-            ChatFormat.dateSeparator(date),
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: c.muted,
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+      child: Row(
+        children: [
+          Expanded(child: Divider(color: c.border)),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            child: Text(
+              ChatFormat.dateSeparator(date),
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w600,
+                color: c.muted,
+              ),
             ),
           ),
-        ),
+          Expanded(child: Divider(color: c.border)),
+        ],
       ),
     );
   }
 }
 
-/// Gelembung pesan chat.
+/// Hanya kelompokkan pesan berurutan dari pengirim yang sama.
+bool startsMessageGroup(ChatMessage current, ChatMessage? previous) {
+  if (previous == null) return true;
+  if (current.isMine != previous.isMine ||
+      (!current.isMine && current.senderId != previous.senderId) ||
+      !ChatFormat.isSameDay(current.createdAt, previous.createdAt) ||
+      current.quote != null ||
+      previous.deleted ||
+      current.deleted) {
+    return true;
+  }
+  final elapsed = current.createdAt.difference(previous.createdAt);
+  return elapsed.isNegative || elapsed >= const Duration(minutes: 5);
+}
+
+/// Pesan Discord: avatar dan nama di kiri; tidak ada gelembung biru.
 class MessageBubble extends StatelessWidget {
   final ChatMessage message;
   final MessageStatus? status;
   final VoidCallback? onRetry;
+  final bool showHeader;
+  final String? authorName;
+  final String? authorPhoto;
+  final VoidCallback? onReactionTap;
 
   const MessageBubble({
     super.key,
     required this.message,
     this.status,
     this.onRetry,
+    this.showHeader = true,
+    this.authorName,
+    this.authorPhoto,
+    this.onReactionTap,
   });
 
   @override
   Widget build(BuildContext context) {
     final c = context.dc;
-    final isMine = message.isMine;
-    final isFailed = status == MessageStatus.failed;
-    final bubbleColor = isMine
-        ? (context.isDark ? const Color(0xFF1F3B6E) : const Color(0xFFE7F0FF))
-        : c.surface;
-    final borderColor = isMine
-        ? (context.isDark ? const Color(0xFF2D5599) : const Color(0xFFBDD4FF))
-        : c.border;
-
+    final name =
+        authorName ??
+        message.senderName ??
+        (message.isMine ? 'Kamu' : 'Pengguna');
+    final failed = status == MessageStatus.failed;
+    final counts = <String, int>{};
+    for (final reaction in message.reactions) {
+      counts.update(reaction, (n) => n + 1, ifAbsent: () => 1);
+    }
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
+      padding: EdgeInsets.fromLTRB(16, showHeader ? 14 : 3, 16, 3),
       child: Row(
-        mainAxisAlignment: isMine
-            ? MainAxisAlignment.end
-            : MainAxisAlignment.start,
-        crossAxisAlignment: CrossAxisAlignment.end,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          if (isMine && isFailed && onRetry != null) ...[
-            IconButton(
-              tooltip: 'Kirim ulang',
-              onPressed: onRetry,
-              padding: EdgeInsets.zero,
-              constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
-              icon: Icon(Icons.refresh_rounded, size: 18, color: c.danger),
-            ),
-          ],
-          ConstrainedBox(
-            constraints: BoxConstraints(
-              maxWidth: MediaQuery.sizeOf(context).width * 0.76,
-            ),
-            child: GestureDetector(
-              onTap: isFailed ? onRetry : null,
-              child: Container(
-                padding: const EdgeInsets.fromLTRB(12, 8, 12, 6),
-                decoration: BoxDecoration(
-                  color: bubbleColor,
-                  border: Border.all(
-                    color: isFailed
-                        ? c.danger.withValues(alpha: 0.6)
-                        : borderColor,
-                  ),
-                  borderRadius: BorderRadius.only(
-                    topLeft: const Radius.circular(16),
-                    topRight: const Radius.circular(16),
-                    bottomLeft: Radius.circular(isMine ? 16 : 4),
-                    bottomRight: Radius.circular(isMine ? 4 : 16),
-                  ),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.end,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (message.quote != null)
-                      Container(
-                        width: double.infinity,
-                        margin: const EdgeInsets.only(bottom: 6),
-                        padding: const EdgeInsets.all(8),
-                        decoration: BoxDecoration(
-                          color: c.accent.withValues(alpha: 0.09),
-                          border: Border(
-                            left: BorderSide(color: c.accent, width: 3),
-                          ),
-                        ),
-                        child: Text(
-                          message.quote!,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: TextStyle(color: c.muted, fontSize: 13),
+          SizedBox(
+            width: 40,
+            child: showHeader
+                ? ChatAvatar(name: name, photoUrl: authorPhoto, radius: 19)
+                : null,
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (showHeader) ...[
+                  Wrap(
+                    spacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      Text(
+                        name,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                          color: c.ink,
                         ),
                       ),
-                    if (message.filename != null && message.id != null)
-                      ChatAttachment(message, key: ValueKey(message.id))
-                    else
-                      Align(
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          message.body,
-                          style: TextStyle(
-                            fontSize: 14.5,
-                            height: 1.35,
-                            color: message.deleted ? c.muted : c.ink,
-                            fontStyle: message.deleted
-                                ? FontStyle.italic
-                                : null,
-                          ),
-                        ),
+                      Text(
+                        ChatFormat.time(message.createdAt),
+                        style: TextStyle(fontSize: 11, color: c.muted),
                       ),
-                    if (message.reactions.isNotEmpty)
-                      Text(message.reactions.join(' ')),
-                    const SizedBox(height: 3),
-                    Row(
-                      mainAxisSize: MainAxisSize.min,
+                    ],
+                  ),
+                  const SizedBox(height: 3),
+                ],
+                if (message.quote != null)
+                  Container(
+                    margin: const EdgeInsets.only(bottom: 5),
+                    padding: const EdgeInsets.fromLTRB(9, 5, 10, 5),
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: c.faint, width: 2),
+                      ),
+                    ),
+                    child: Row(
                       children: [
-                        Text(
-                          '${message.edited ? "diedit · " : ""}${ChatFormat.time(message.createdAt)}',
-                          style: TextStyle(fontSize: 11, color: c.muted),
+                        Icon(Icons.reply_rounded, size: 14, color: c.muted),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            message.quote!,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(color: c.muted, fontSize: 12),
+                          ),
                         ),
-                        if (isMine && status != null) ...[
-                          const SizedBox(width: 4),
-                          StatusTick(status: status!, size: 14),
-                        ],
                       ],
                     ),
-                  ],
-                ),
-              ),
+                  ),
+                if (message.filename != null && message.id != null)
+                  ChatAttachment(message, key: ValueKey(message.id))
+                else
+                  Text(
+                    message.body,
+                    style: TextStyle(
+                      fontSize: 15,
+                      height: 1.34,
+                      color: message.deleted ? c.muted : c.ink,
+                      fontStyle: message.deleted ? FontStyle.italic : null,
+                    ),
+                  ),
+                if (counts.isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Wrap(
+                      spacing: 5,
+                      runSpacing: 5,
+                      children: [
+                        for (final entry in counts.entries)
+                          Semantics(
+                            button: onReactionTap != null,
+                            label: 'Reaksi ${entry.key}, ${entry.value}',
+                            child: InkWell(
+                              onTap: onReactionTap,
+                              borderRadius: BorderRadius.circular(7),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 7,
+                                  vertical: 3,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: message.myReaction == entry.key
+                                      ? c.accentSoft
+                                      : c.surfaceAlt,
+                                  borderRadius: BorderRadius.circular(7),
+                                  border: Border.all(
+                                    color: message.myReaction == entry.key
+                                        ? c.accent
+                                        : Colors.transparent,
+                                  ),
+                                ),
+                                child: Text(
+                                  '${entry.key}  ${entry.value}',
+                                  style: TextStyle(fontSize: 12, color: c.ink),
+                                ),
+                              ),
+                            ),
+                          ),
+                      ],
+                    ),
+                  ),
+                if (message.edited || message.isMine && status != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Wrap(
+                      spacing: 5,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        if (message.edited)
+                          Text(
+                            '(diedit)',
+                            style: TextStyle(fontSize: 11, color: c.muted),
+                          ),
+                        if (message.isMine && status != null)
+                          StatusTick(status: status!, size: 13),
+                        if (failed && onRetry != null)
+                          TextButton(
+                            onPressed: onRetry,
+                            style: TextButton.styleFrom(
+                              foregroundColor: c.danger,
+                              padding: EdgeInsets.zero,
+                              minimumSize: const Size(0, 36),
+                              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                            ),
+                            child: const Text('Kirim ulang'),
+                          ),
+                      ],
+                    ),
+                  ),
+              ],
             ),
           ),
         ],

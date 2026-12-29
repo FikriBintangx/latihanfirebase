@@ -596,7 +596,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         : null;
 
     return Scaffold(
+      backgroundColor: c.surface,
       appBar: AppBar(
+        backgroundColor: c.surface,
+        toolbarHeight: 62,
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(color: c.border, height: 1),
+        ),
         actions: [
           IconButton(
             tooltip: 'Cari pesan',
@@ -613,7 +620,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             ChatAvatar(
               name: widget.title,
               photoUrl: widget.peer?.photoUrl,
-              radius: 18,
+              radius: 19,
               showOnlineDot: widget.peer != null,
               isOnline: widget.peer?.isOnline ?? false,
             ),
@@ -626,7 +633,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     widget.title,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 16),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                   if (statusText != null)
                     Text(
@@ -636,7 +646,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       style: TextStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w500,
-                        color: (widget.peer?.isOnline ?? false)
+                        color: (_typing || (widget.peer?.isOnline ?? false))
                             ? c.success
                             : c.muted,
                       ),
@@ -651,21 +661,42 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         children: [
           Expanded(child: _buildBody()),
           if (_reply != null)
-            ListTile(
-              leading: Icon(Icons.reply, color: c.accent),
-              title: Text(
-                _reply!.isMine
-                    ? 'Membalas diri sendiri'
-                    : 'Membalas ${widget.title}',
+            Container(
+              margin: const EdgeInsets.fromLTRB(12, 5, 12, 0),
+              decoration: BoxDecoration(
+                color: c.surfaceAlt,
+                borderRadius: const BorderRadius.vertical(
+                  top: Radius.circular(12),
+                ),
               ),
-              subtitle: Text(
-                _reply!.body,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
+              child: ListTile(
+                dense: true,
+                leading: Icon(Icons.reply, color: c.accent),
+                title: Text(
+                  _reply!.isMine
+                      ? 'Membalas diri sendiri'
+                      : 'Membalas ${widget.title}',
+                ),
+                subtitle: Text(
+                  _reply!.body,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: IconButton(
+                  icon: const Icon(Icons.close),
+                  onPressed: () => setState(() => _reply = null),
+                ),
               ),
-              trailing: IconButton(
-                icon: const Icon(Icons.close),
-                onPressed: () => setState(() => _reply = null),
+            ),
+          if (_typing && !_loading && _error == null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 3, 16, 3),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${widget.title} sedang mengetik…',
+                  style: TextStyle(fontSize: 12, color: c.muted),
+                ),
               ),
             ),
           if (!_loading && _error == null) _buildInputBar(),
@@ -744,6 +775,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
         final bubble = MessageBubble(
           message: msg,
+          showHeader: startsMessageGroup(
+            msg,
+            msgIdx > 0 ? _messages[msgIdx - 1] : null,
+          ),
+          authorName: msg.senderName ?? (msg.isMine ? 'Kamu' : widget.title),
+          authorPhoto: msg.isMine ? null : widget.peer?.photoUrl,
+          onReactionTap: msg.deleted || msg.id == null
+              ? null
+              : () => _actions(msg),
           status: status,
           onRetry: status == MessageStatus.failed
               ? () => _retryMessage(msg)
@@ -788,11 +828,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     return SafeArea(
       top: false,
       child: Container(
-        padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-        decoration: BoxDecoration(
-          color: c.surface,
-          border: Border(top: BorderSide(color: c.border)),
-        ),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
+        color: c.surface,
         child: _recording
             ? Row(
                 children: [
@@ -820,8 +857,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   IconButton(
                     onPressed: _busy ? null : _pick,
                     tooltip: 'Foto atau dokumen',
-                    icon: const Icon(Icons.attach_file),
+                    style: IconButton.styleFrom(backgroundColor: c.surfaceAlt),
+                    icon: const Icon(Icons.add_rounded, size: 26),
                   ),
+                  const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
                       focusNode: _focus,
@@ -832,7 +871,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       maxLines: 4,
                       onSubmitted: (_) => _sendText(),
                       decoration: InputDecoration(
-                        hintText: 'Ketik pesan...',
+                        hintText: 'Pesan @${widget.title}',
                         filled: true,
                         fillColor: c.surfaceAlt,
                         contentPadding: const EdgeInsets.symmetric(
@@ -840,7 +879,15 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                           vertical: 10,
                         ),
                         border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(24),
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                        enabledBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
+                          borderSide: BorderSide.none,
+                        ),
+                        focusedBorder: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(18),
                           borderSide: BorderSide.none,
                         ),
                       ),
@@ -849,7 +896,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                   IconButton(
                     onPressed: _busy ? null : () => _voice(),
                     tooltip: 'Rekam pesan suara',
-                    icon: const Icon(Icons.mic_none),
+                    icon: const Icon(Icons.mic_none_rounded, size: 23),
                   ),
                   SizedBox(
                     width: 44,
