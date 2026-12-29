@@ -391,8 +391,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   void _sortMessages() {
     _messages.sort((a, b) {
-      if (a.id == null && b.id == null)
+      if (a.id == null && b.id == null) {
         return a.createdAt.compareTo(b.createdAt);
+      }
       if (a.id == null) return 1;
       if (b.id == null) return -1;
       return a.id!.compareTo(b.id!);
