@@ -43,6 +43,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   final _uploads = <String, Uint8List>{};
   ChatMessage? _reply;
   bool _recording = false, _busy = false, _typing = false, _polling = false;
+  int _syncedId = 0;
+  bool _paused = false;
   Timer? _recordLimit;
   String? _cursor;
   DateTime? _lastTyping;
@@ -252,10 +254,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         );
         if (!mounted) return;
         _recording = true;
-        _recordLimit = Timer(
-          const Duration(minutes: 5),
-          () => _voice(cancel: true),
-        );
+        _paused = false;
+        _recordLimit = Timer(const Duration(minutes: 5), () async {
+          if (!mounted || !_recording) return;
+          try {
+            await _recorder.pause();
+            if (mounted) setState(() => _paused = true);
+          } catch (e) {
+            _notice(e);
+          }
+        });
       } else {
         _recordLimit?.cancel();
         _recording = false;
@@ -360,6 +368,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final page = await ApiService.getMessages(widget.chatId);
       if (!mounted) return;
       setState(() {
+        _syncedId = page.messages.lastOrNull?.id ?? 0;
         _cursor = page.cursor;
         _typing = page.typing;
         _messages
@@ -380,11 +389,21 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
+  void _sortMessages() {
+    _messages.sort((a, b) {
+      if (a.id == null && b.id == null)
+        return a.createdAt.compareTo(b.createdAt);
+      if (a.id == null) return 1;
+      if (b.id == null) return -1;
+      return a.id!.compareTo(b.id!);
+    });
+  }
+
   Future<void> _fetchNew() async {
     if (_loading || _polling || !mounted || _error != null) return;
     _polling = true;
     try {
-      final afterId = _lastServerId ?? 0;
+      final afterId = _syncedId;
       final page = await ApiService.getMessages(
         widget.chatId,
         afterId: afterId,
@@ -403,21 +422,25 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         changed = true;
       }
       if (page.messages.isNotEmpty) {
-        final existingIds = _messages.map((m) => m.id).whereType<int>().toSet();
-        final existingClients = _messages
-            .map((m) => m.clientId)
-            .whereType<String>()
-            .toSet();
+        _syncedId = page.messages.last.id!;
         for (final msg in page.messages) {
-          if (msg.id != null && existingIds.contains(msg.id)) continue;
-          if (msg.clientId != null && existingClients.contains(msg.clientId)) {
-            final idx = _messages.indexWhere((m) => m.clientId == msg.clientId);
-            if (idx != -1) _messages[idx] = msg;
+          final idx = _messages.indexWhere(
+            (m) =>
+                m.id == msg.id ||
+                (msg.isMine &&
+                    m.isMine &&
+                    msg.clientId != null &&
+                    m.clientId == msg.clientId),
+          );
+          if (idx >= 0) {
+            _messages[idx] = msg;
           } else {
             _messages.add(msg);
           }
-          changed = true;
+          if (msg.isMine) _uploads.remove(msg.clientId);
         }
+        _sortMessages();
+        changed = true;
         _markRead();
       }
       if (changed) setState(() {});
@@ -475,7 +498,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (_loading || _error != null) return;
     final body = filename ?? _textCtrl.text.trim();
     if (bytes != null &&
-        (bytes.isEmpty || bytes.length > 5 * 1024 * 1024 || body.length > 165)) {
+        (bytes.isEmpty ||
+            bytes.length > 5 * 1024 * 1024 ||
+            body.length > 165)) {
       throw ApiException('Maksimal 5 MB, nama file hingga 165 karakter.');
     }
     if (body.runes.length > 2000) {
@@ -524,14 +549,19 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
       if (!mounted) return;
       setState(() {
-        final idx = _messages.indexWhere((m) => m.clientId == temp.clientId);
+        final idx = _messages.indexWhere(
+          (m) => m.isMine && m.clientId == temp.clientId,
+        );
         _uploads.remove(temp.clientId);
         if (idx != -1 && _messages[idx].id == null) _messages[idx] = sent;
+        _sortMessages();
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        final idx = _messages.indexWhere((m) => m.clientId == temp.clientId);
+        final idx = _messages.indexWhere(
+          (m) => m.isMine && m.clientId == temp.clientId,
+        );
         if (idx != -1 && _messages[idx].id == null) {
           _notice(e);
           _messages[idx] = temp.copyWith(localStatus: MessageStatus.failed);
@@ -542,7 +572,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _retryMessage(ChatMessage msg) async {
     setState(() {
-      final idx = _messages.indexWhere((m) => m.clientId == msg.clientId);
+      final idx = _messages.indexWhere(
+        (m) => m.isMine && m.clientId == msg.clientId,
+      );
       if (idx != -1) {
         _messages[idx] = msg.copyWith(localStatus: MessageStatus.sending);
       }
@@ -768,7 +800,13 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     icon: Icon(Icons.delete_outline, color: c.danger),
                     tooltip: 'Batalkan',
                   ),
-                  const Expanded(child: Text('Merekam • maks. 5 menit')),
+                  Expanded(
+                    child: Text(
+                      _paused
+                          ? 'Batas 5 menit tercapai'
+                          : 'Merekam • maks. 5 menit',
+                    ),
+                  ),
                   IconButton(
                     onPressed: _busy ? null : () => _voice(),
                     icon: Icon(Icons.send, color: c.accent),

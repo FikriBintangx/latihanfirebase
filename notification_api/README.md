@@ -76,3 +76,24 @@
     </td>
   </tr>
 </table>
+
+## Chat di aplikasi Android
+
+Gunakan MySQL 8 dengan database `kampus_notif`. Untuk instalasi manual baru, jalankan `schema.sql`, lalu `schema_chat.sql`, kemudian `schema_chat_features.sql`. Docker Compose otomatis menjalankan ketiganya saat volume database pertama dibuat.
+
+Jika tabel chat sudah ada, buat cadangan dan jalankan migrasi berikut **sekali** dari direktori `notification_api`. Pertahankan volume yang lama.
+
+```sh
+mysql -u root -p kampus_notif < schema_chat_features.sql
+```
+
+Restart API setelah kode dan migrasi diperbarui. Build untuk server sendiri dari root proyek dengan `flutter build apk --release --dart-define=API_BASE_URL=https://contoh.com/api`.
+
+- Geser pesan ke kanan untuk membalas. Tekan lama untuk memilih reaksi. Pilih emoji yang sama untuk melepas reaksi.
+- Pengirim bisa mengedit teks atau menghapus pesan untuk semua anggota. Menghapus pesan juga menghapus lampiran di database dan memperbarui kutipan. File yang sudah diunduh dan notifikasi lama bisa tetap ada di perangkat.
+- Ikon pencarian mencari isi pesan dan nama file di seluruh riwayat, 30 hasil per halaman.
+- Ikon klip membuka pemilih foto atau dokumen. Ketuk lampiran untuk membukanya. Gunakan mikrofon untuk merekam, lalu tekan kirim atau tempat sampah untuk batal. Rekaman berhenti sementara setelah 5 menit.
+- Lampiran maksimum 5 MiB per pesan, disimpan di MySQL. Izinkan request JSON hingga 8 MiB pada reverse proxy dan gunakan `max_allowed_packet` minimal 16 MiB. Format yang diterima meliputi JPG, JPEG, PNG, WebP, PDF, DOC(X), XLS(X), PPT(X), TXT dan M4A. Validasi ekstensi tidak menjamin keamanan isi file.
+- Ruang chat memeriksa pembaruan setiap 2 detik. Status mengetik berakhir setelah 5 detik tanpa pembaruan.
+
+Untuk tes integrasi, siapkan MySQL lokal sementara dengan ketiga skema di atas. Tes memakai akun root tanpa password melalui socket khusus, memalsukan pengiriman FCM, dan melakukan rollback saat koneksi ditutup. Jalankan `CHAT_TEST_SOCKET=/path/to/test.sock python -m unittest test_chat` dari direktori ini.
