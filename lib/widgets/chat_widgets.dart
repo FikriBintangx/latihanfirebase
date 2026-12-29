@@ -201,7 +201,7 @@ class MessageBubble extends StatelessWidget {
       counts.update(reaction, (n) => n + 1, ifAbsent: () => 1);
     }
     return Padding(
-      padding: EdgeInsets.fromLTRB(16, showHeader ? 14 : 3, 16, 3),
+      padding: EdgeInsets.fromLTRB(16, showHeader ? 22 : 6, 16, 6),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -235,7 +235,7 @@ class MessageBubble extends StatelessWidget {
                       ),
                     ],
                   ),
-                  const SizedBox(height: 3),
+                  const SizedBox(height: 5),
                 ],
                 if (message.quote != null)
                   Container(
@@ -268,7 +268,7 @@ class MessageBubble extends StatelessWidget {
                     message.body,
                     style: TextStyle(
                       fontSize: 15,
-                      height: 1.34,
+                      height: 1.43,
                       color: message.deleted ? c.muted : c.ink,
                       fontStyle: message.deleted ? FontStyle.italic : null,
                     ),

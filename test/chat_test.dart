@@ -132,4 +132,32 @@ void main() {
       },
     );
   }
+  testWidgets('Jarak antar pesan dan pergantian pengirim lebih lega', (
+    tester,
+  ) async {
+    final t = DateTime(2026, 12, 29, 10);
+    ChatMessage m(String body) =>
+        ChatMessage(conversationId: 2, senderId: 1, body: body, createdAt: t);
+    await tester.pumpWidget(
+      MaterialApp(
+        theme: AppTheme.dark(),
+        home: Scaffold(
+          body: ListView(
+            children: [
+              MessageBubble(message: m('pertama'), authorName: 'Satu'),
+              MessageBubble(message: m('lanjutan'), showHeader: false),
+              MessageBubble(message: m('baru'), authorName: 'Dua'),
+            ],
+          ),
+        ),
+      ),
+    );
+    final bubbles = find.byType(MessageBubble);
+    final first = tester.getRect(find.text('pertama'));
+    final second = tester.getRect(find.text('lanjutan'));
+    final next = tester.getRect(find.text('Dua'));
+    expect(bubbles, findsNWidgets(3));
+    expect(second.top - first.bottom, greaterThanOrEqualTo(12));
+    expect(next.top - second.bottom, greaterThanOrEqualTo(28));
+  });
 }
