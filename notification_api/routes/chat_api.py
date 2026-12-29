@@ -16,7 +16,11 @@ Cara kerja "real-time":
   2. Server mengirim push FCM ke HP penerima → aplikasi langsung mengambil pesan baru.
   3. Aplikasi juga mengecek berkala (polling) sebagai cadangan jika push terlambat.
 """
-from flask import Blueprint, g, request
+import base64
+import json
+import re
+
+from flask import Response, Blueprint, g, request
 from pymysql.err import IntegrityError
 
 from auth import require_firebase_user
@@ -74,7 +78,15 @@ def _mark_delivered(chat_ids: list[int] | None = None):
 
 
 def _clean_message(row: dict) -> dict:
+    reactions = json.loads(row["reactions"] or "{}")
     return {
+        "reply_id": row["reply_id"],
+        "quote": row["quote"],
+        "filename": row["filename"],
+        "edited": bool(row["edited"]),
+        "deleted": bool(row["deleted"]),
+        "reactions": list(reactions.values()),
+        "my_reaction": reactions.get(str(g.user["id"])),
         "id": row["id"],
         "conversation_id": row["conversation_id"],
         "sender_id": row["sender_id"],
@@ -88,8 +100,9 @@ def _clean_message(row: dict) -> dict:
 
 MESSAGE_SELECT = (
     "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.client_id, m.created_at, "
+    "m.reply_id, q.body AS quote, m.filename, m.edited, m.deleted, m.reactions, "
     "COALESCE(u.name, u.email) AS sender_name "
-    "FROM messages m JOIN users u ON u.id = m.sender_id "
+    "FROM messages m JOIN users u ON u.id = m.sender_id LEFT JOIN messages q ON q.id=m.reply_id "
 )
 
 
@@ -263,6 +276,17 @@ def get_messages(chat_id):
     after_id = request.args.get("after_id", type=int)
     before_id = request.args.get("before_id", type=int)
 
+    state = query_one(
+        "SELECT CAST(NOW(6) AS CHAR) AS cursor_time, "
+        "EXISTS(SELECT 1 FROM conversation_members WHERE conversation_id=%s "
+        "AND user_id<>%s AND typing_until>NOW(6)) AS typing", (chat_id, g.user["id"]))
+    changes = []
+    since = request.args.get("since")
+    if after_id is not None and since:
+        changes = query_all(
+            MESSAGE_SELECT + "WHERE m.conversation_id=%s AND m.id<=%s "
+            "AND (m.changed_at >= %s OR q.changed_at >= %s)",
+            (chat_id, after_id, since, since))
     if after_id is not None:
         rows = query_all(
             MESSAGE_SELECT + "WHERE m.conversation_id = %s AND m.id > %s ORDER BY m.id ASC LIMIT %s",
@@ -271,6 +295,10 @@ def get_messages(chat_id):
     else:
         sql = MESSAGE_SELECT + "WHERE m.conversation_id = %s"
         params: list = [chat_id]
+        search = request.args.get("search", "").strip()
+        if search:
+            sql += " AND m.deleted=0 AND LOCATE(%s,m.body)>0"
+            params.append(search)
         if before_id is not None:
             sql += " AND m.id < %s"
             params.append(before_id)
@@ -286,6 +314,9 @@ def get_messages(chat_id):
         delivered_up_to=delivered,
         read_up_to=read_id,
         has_more=has_more,
+        cursor_time=state["cursor_time"],
+        typing=bool(state["typing"]),
+        changes=[_clean_message(r) for r in changes],
     )
 
 
@@ -298,8 +329,29 @@ def send_message(chat_id):
     if _membership(chat_id) is None:
         return error("Chat tidak ditemukan", 404)
 
+    if request.content_length and request.content_length > 8 * 1024 * 1024:
+        return error("Permintaan terlalu besar", 413)
     data = request.get_json(silent=True) or {}
     text = str(data.get("body", "")).strip()
+    reply = data.get("reply_id")
+    if reply is not None and (type(reply) is not int or not query_one(
+            "SELECT id FROM messages WHERE conversation_id=%s AND id=%s AND deleted=0",
+            (chat_id, reply))):
+        return error("Pesan yang dibalas tidak tersedia", 422)
+    filename = data.get("filename")
+    blob = None
+    if filename is not None:
+        if not isinstance(filename, str) or not re.fullmatch(
+                r"[\w .()-]{1,165}\.(jpg|jpeg|png|webp|pdf|docx?|xlsx?|pptx?|txt|m4a)",
+                filename, re.I):
+            return error("Nama atau jenis file tidak didukung", 422)
+        try:
+            blob = base64.b64decode(data.get("content"), validate=True)
+        except (ValueError, TypeError):
+            return error("File tidak valid", 422)
+        if not blob or len(blob) > 5 * 1024 * 1024:
+            return error("Ukuran file harus 1 byte sampai 5 MB", 422)
+        text = filename
     client_id = str(data.get("client_id") or "").strip()[:64] or None
     if not text:
         return error("Data tidak valid", 422, {"body": "Pesan tidak boleh kosong"})
@@ -310,17 +362,21 @@ def send_message(chat_id):
     if client_id:
         dup = query_one(MESSAGE_SELECT + "WHERE m.sender_id = %s AND m.client_id = %s",
                         (g.user["id"], client_id))
+        if dup and dup["conversation_id"] != chat_id:
+            return error("ID pesan sudah digunakan", 409)
         if dup:
             return ok(_clean_message(dup), "Pesan sudah pernah diterima")
 
     try:
         message_id = execute(
-            "INSERT INTO messages (conversation_id, sender_id, body, client_id) VALUES (%s, %s, %s, %s)",
-            (chat_id, g.user["id"], text, client_id),
+            "INSERT INTO messages (conversation_id, sender_id, body, client_id, reply_id, filename, attachment) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+            (chat_id, g.user["id"], text, client_id, reply, filename, blob),
         )
     except IntegrityError:
         dup = query_one(MESSAGE_SELECT + "WHERE m.sender_id = %s AND m.client_id = %s",
                         (g.user["id"], client_id))
+        if not dup or dup["conversation_id"] != chat_id:
+            return error("ID pesan tidak valid", 409)
         return ok(_clean_message(dup), "Pesan sudah pernah diterima")
 
     # Pesan sendiri otomatis dianggap sudah dibaca oleh pengirimnya
@@ -393,3 +449,66 @@ def mark_chat_read(chat_id):
             data_only=True,
         )
     return ok({"chat_id": chat_id, "last_read_message_id": new_read}, "Ditandai sudah dibaca")
+
+
+@bp.post("/chats/<int:chat_id>/typing")
+@require_firebase_user
+def typing(chat_id):
+    if not g.user or not _membership(chat_id):
+        return error("Chat tidak ditemukan", 404)
+    active = (request.get_json(silent=True) or {}).get("active") is True
+    execute("UPDATE conversation_members SET typing_until=IF(%s,NOW(6)+INTERVAL 5 SECOND,NULL) "
+            "WHERE conversation_id=%s AND user_id=%s", (active, chat_id, g.user["id"]))
+    return ok()
+
+
+@bp.get("/chats/<int:chat_id>/messages/<int:mid>/file")
+@require_firebase_user
+def download(chat_id, mid):
+    if not g.user or not _membership(chat_id):
+        return error("Chat tidak ditemukan", 404)
+    row = query_one("SELECT attachment FROM messages WHERE conversation_id=%s AND id=%s",
+                    (chat_id, mid))
+    if not row or not row["attachment"]:
+        return error("File tidak ditemukan", 404)
+    return Response(row["attachment"], mimetype="application/octet-stream",
+                    headers={"Cache-Control": "private, no-store", "Content-Disposition": "attachment"})
+
+
+@bp.route("/chats/<int:chat_id>/messages/<int:mid>", methods=["PATCH", "DELETE"])
+@require_firebase_user
+def change_message(chat_id, mid):
+    if not g.user or not _membership(chat_id):
+        return error("Chat tidak ditemukan", 404)
+    if request.content_length and request.content_length > 8 * 1024 * 1024:
+        return error("Permintaan terlalu besar", 413)
+    data = request.get_json(silent=True) or {}
+    uid = g.user["id"]
+    where = " WHERE conversation_id=%s AND id=%s AND deleted=0"
+    if request.method == "DELETE":
+        execute("UPDATE messages SET deleted=1,body='Pesan dihapus',filename=NULL,"
+                "attachment=NULL,reactions=NULL,reply_id=NULL,edited=0" + where +
+                " AND sender_id=%s", (chat_id, mid, uid))
+    elif "reaction" in data:
+        emoji = data["reaction"]
+        path = f'$."{uid}"'
+        if emoji is None:
+            execute("UPDATE messages SET reactions=JSON_REMOVE(reactions,%s)" + where,
+                    (path, chat_id, mid))
+        elif emoji in ("❤️", "😂", "👍", "😭"):
+            execute("UPDATE messages SET reactions=JSON_SET(COALESCE(reactions,JSON_OBJECT()),%s,%s)"
+                    + where, (path, emoji, chat_id, mid))
+        else:
+            return error("Emoji tidak valid", 422)
+    else:
+        body = data.get("body")
+        if not isinstance(body, str) or not 0 < len(body.strip()) <= MAX_BODY:
+            return error("Isi pesan harus 1–2000 karakter", 422)
+        execute("UPDATE messages SET body=%s,edited=1" + where +
+                " AND sender_id=%s AND filename IS NULL", (body.strip(), chat_id, mid, uid))
+    row = query_one(MESSAGE_SELECT + "WHERE m.conversation_id=%s AND m.id=%s", (chat_id, mid))
+    if not row or (request.method == "DELETE" or "reaction" not in data) and row["sender_id"] != uid:
+        return error("Pesan tidak bisa diubah", 403)
+    if request.method != "DELETE" and (row["deleted"] or ("reaction" not in data and row["filename"])):
+        return error("Pesan tidak bisa diubah", 409)
+    return ok(_clean_message(row))
