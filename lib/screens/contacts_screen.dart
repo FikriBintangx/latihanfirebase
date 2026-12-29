@@ -19,6 +19,7 @@ class ContactsScreen extends StatefulWidget {
 class _ContactsScreenState extends State<ContactsScreen> {
   final _searchCtrl = TextEditingController();
   Timer? _debounce;
+  Timer? _presenceTimer;
   late Future<List<ChatUser>> _future;
   bool _opening = false;
   bool _group = false;
@@ -29,11 +30,22 @@ class _ContactsScreenState extends State<ContactsScreen> {
   void initState() {
     super.initState();
     _future = ApiService.getContacts();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 8), (_) {
+      if (mounted &&
+          !_opening &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        setState(
+          () => _future = ApiService.getContacts(search: _searchCtrl.text),
+        );
+      }
+    });
   }
 
   @override
   void dispose() {
     _debounce?.cancel();
+    _presenceTimer?.cancel();
     _searchCtrl.dispose();
     _groupTitle.dispose();
     super.dispose();
@@ -206,7 +218,8 @@ class _ContactsScreenState extends State<ContactsScreen> {
             child: FutureBuilder<List<ChatUser>>(
               future: _future,
               builder: (context, snapshot) {
-                if (snapshot.connectionState == ConnectionState.waiting) {
+                if (snapshot.connectionState == ConnectionState.waiting &&
+                    !snapshot.hasData) {
                   return Center(
                     child: CupertinoActivityIndicator(
                       radius: 13,

@@ -7,6 +7,7 @@ import 'package:google_sign_in/google_sign_in.dart';
 import 'package:login_firebase/auth_service.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_service.dart';
+import 'package:login_firebase/presence_service.dart';
 import 'package:login_firebase/screens/dashboard_screen.dart';
 import 'package:login_firebase/splash_screen.dart';
 import 'package:login_firebase/theme/app_theme.dart';
@@ -18,9 +19,7 @@ const String kProfileAsset = 'assets/images/profile_biru.jpg';
 
 void main() async {
   WidgetsFlutterBinding.ensureInitialized();
-  await Firebase.initializeApp(
-    options: DefaultFirebaseOptions.currentPlatform,
-  );
+  await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
 
   // Wajib didaftarkan sebelum runApp() untuk menangani pesan background/terminated.
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
@@ -29,6 +28,7 @@ void main() async {
   await ThemeController.load();
 
   runApp(const MyApp());
+  PresenceService.instance.start();
 
   // Inisialisasi izin notifikasi, channel Android, token, dan listener FCM.
   await NotificationService.init();
@@ -140,18 +140,16 @@ class _LoginScreenState extends State<LoginScreen> {
           displayName: name,
         );
       } else {
-        final credential =
-            await FirebaseAuth.instance.signInWithEmailAndPassword(
-          email: email,
-          password: password,
-        );
+        final credential = await FirebaseAuth.instance
+            .signInWithEmailAndPassword(email: email, password: password);
         if (!_rememberLogin && credential.user != null) {
           await AuthService.signOut();
         }
       }
     } on FirebaseAuthException catch (e) {
       setState(() {
-        _errorMessage = e.message ??
+        _errorMessage =
+            e.message ??
             (_isRegisterMode
                 ? 'Terjadi kesalahan saat mendaftar.'
                 : 'Terjadi kesalahan saat login.');
@@ -183,8 +181,7 @@ class _LoginScreenState extends State<LoginScreen> {
       }
     } on FirebaseAuthException catch (e) {
       setState(() {
-        _errorMessage =
-            e.message ?? 'Gagal masuk dengan Google (${e.code}).';
+        _errorMessage = e.message ?? 'Gagal masuk dengan Google (${e.code}).';
       });
     } on GoogleSignInException catch (e) {
       setState(() {
@@ -211,7 +208,6 @@ class _LoginScreenState extends State<LoginScreen> {
     _passwordController.dispose();
     super.dispose();
   }
-
 
   @override
   Widget build(BuildContext context) {
@@ -240,7 +236,9 @@ class _LoginScreenState extends State<LoginScreen> {
                 Center(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.symmetric(
-                        horizontal: 20, vertical: 32),
+                      horizontal: 20,
+                      vertical: 32,
+                    ),
                     child: ConstrainedBox(
                       constraints: const BoxConstraints(maxWidth: 440),
                       child: Container(
@@ -307,8 +305,11 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 child: Row(
                                   children: [
-                                    Icon(Icons.error_outline_rounded,
-                                        size: 18, color: c.danger),
+                                    Icon(
+                                      Icons.error_outline_rounded,
+                                      size: 18,
+                                      color: c.danger,
+                                    ),
                                     const SizedBox(width: 10),
                                     Expanded(
                                       child: Text(
@@ -332,7 +333,9 @@ class _LoginScreenState extends State<LoginScreen> {
                                 textInputAction: TextInputAction.next,
                                 style: TextStyle(color: c.ink),
                                 decoration: const InputDecoration(
-                                  prefixIcon: Icon(Icons.person_outline_rounded),
+                                  prefixIcon: Icon(
+                                    Icons.person_outline_rounded,
+                                  ),
                                 ),
                               ),
                               const SizedBox(height: 16),
@@ -356,8 +359,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               onSubmitted: (_) =>
                                   _busy ? null : _submitEmailAuth(),
                               decoration: InputDecoration(
-                                prefixIcon:
-                                    const Icon(Icons.lock_outline_rounded),
+                                prefixIcon: const Icon(
+                                  Icons.lock_outline_rounded,
+                                ),
                                 suffixIcon: IconButton(
                                   onPressed: () => setState(
                                     () => _obscurePassword = !_obscurePassword,
@@ -377,12 +381,12 @@ class _LoginScreenState extends State<LoginScreen> {
                                 onTap: _busy
                                     ? null
                                     : () => setState(
-                                          () =>
-                                              _rememberLogin = !_rememberLogin,
-                                        ),
+                                        () => _rememberLogin = !_rememberLogin,
+                                      ),
                                 child: Padding(
-                                  padding:
-                                      const EdgeInsets.symmetric(vertical: 4),
+                                  padding: const EdgeInsets.symmetric(
+                                    vertical: 4,
+                                  ),
                                   child: Row(
                                     children: [
                                       Checkbox(
@@ -390,26 +394,30 @@ class _LoginScreenState extends State<LoginScreen> {
                                         onChanged: _busy
                                             ? null
                                             : (v) => setState(
-                                                  () => _rememberLogin =
-                                                      v ?? false,
-                                                ),
+                                                () =>
+                                                    _rememberLogin = v ?? false,
+                                              ),
                                       ),
                                       Expanded(
                                         child: Column(
                                           crossAxisAlignment:
                                               CrossAxisAlignment.start,
                                           children: [
-                                            Text('Ingat saya',
-                                                style: TextStyle(
-                                                  fontSize: 14,
-                                                  fontWeight: FontWeight.w600,
-                                                  color: c.ink,
-                                                )),
-                                            Text('Tetap masuk di perangkat ini',
-                                                style: TextStyle(
-                                                  fontSize: 12,
-                                                  color: c.muted,
-                                                )),
+                                            Text(
+                                              'Ingat saya',
+                                              style: TextStyle(
+                                                fontSize: 14,
+                                                fontWeight: FontWeight.w600,
+                                                color: c.ink,
+                                              ),
+                                            ),
+                                            Text(
+                                              'Tetap masuk di perangkat ini',
+                                              style: TextStyle(
+                                                fontSize: 12,
+                                                color: c.muted,
+                                              ),
+                                            ),
                                           ],
                                         ),
                                       ),
@@ -423,8 +431,9 @@ class _LoginScreenState extends State<LoginScreen> {
                               onPressed: _busy ? null : _submitEmailAuth,
                               style: FilledButton.styleFrom(
                                 minimumSize: const Size.fromHeight(48),
-                                disabledBackgroundColor:
-                                    c.accent.withValues(alpha: 0.6),
+                                disabledBackgroundColor: c.accent.withValues(
+                                  alpha: 0.6,
+                                ),
                               ),
                               child: _isLoading
                                   ? const CupertinoActivityIndicator(
@@ -443,7 +452,8 @@ class _LoginScreenState extends State<LoginScreen> {
                                 ),
                                 Padding(
                                   padding: const EdgeInsets.symmetric(
-                                      horizontal: 12),
+                                    horizontal: 12,
+                                  ),
                                   child: Text(
                                     'ATAU',
                                     style: TextStyle(
@@ -509,16 +519,18 @@ class _LoginScreenState extends State<LoginScreen> {
                                   _isRegisterMode
                                       ? 'Sudah punya akun?'
                                       : 'Belum punya akun?',
-                                  style:
-                                      TextStyle(fontSize: 13, color: c.muted),
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    color: c.muted,
+                                  ),
                                 ),
                                 TextButton(
                                   onPressed: _busy
                                       ? null
                                       : () => setState(() {
-                                            _isRegisterMode = !_isRegisterMode;
-                                            _errorMessage = null;
-                                          }),
+                                          _isRegisterMode = !_isRegisterMode;
+                                          _errorMessage = null;
+                                        }),
                                   child: Text(
                                     _isRegisterMode ? 'Masuk' : 'Daftar',
                                     style: TextStyle(
@@ -565,7 +577,10 @@ class _LoginScreenState extends State<LoginScreen> {
           ),
           children: [
             if (required)
-              TextSpan(text: ' *', style: TextStyle(color: c.danger)),
+              TextSpan(
+                text: ' *',
+                style: TextStyle(color: c.danger),
+              ),
           ],
         ),
       ),
@@ -597,10 +612,7 @@ class _GoogleGLogo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return CustomPaint(
-      size: Size.square(size),
-      painter: _GoogleGPainter(),
-    );
+    return CustomPaint(size: Size.square(size), painter: _GoogleGPainter());
   }
 }
 

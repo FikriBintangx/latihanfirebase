@@ -1,5 +1,6 @@
 """Ephemeral, authenticated WebRTC signaling; no media or recordings on server."""
 import os
+import presence
 import time
 import uuid
 import threading
@@ -159,6 +160,7 @@ def start_call(chat_id):
 def incoming():
     uid=_identity()
     if not uid: return error("Login diperlukan",401)
+    presence.legacy_touch(uid,request.headers)
     with _lock:
         _prune()
         if _busy(uid): return ok(None)
@@ -172,6 +174,7 @@ def incoming():
 @require_firebase_user
 def poll_call(call_id):
     uid=_identity()
+    presence.legacy_touch(uid,request.headers)
     with _lock:
         _prune()
         r=_room(call_id,uid)

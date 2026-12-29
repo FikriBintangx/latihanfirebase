@@ -19,6 +19,7 @@ Cara kerja "real-time":
 import base64
 import json
 import re
+import presence
 
 from flask import Response, Blueprint, g, request
 from pymysql.err import IntegrityError
@@ -153,7 +154,7 @@ def _load_chats(chat_id: int | None = None, only_with_messages: bool = True) -> 
         peer = None
         if r["type"] == "private" and others:
             o = others[0]
-            peer = {k: o[k] for k in ("id", "name", "email", "nim", "prodi", "role", "photo_url")}
+            peer = presence.enrich({k: o[k] for k in ("id", "name", "email", "nim", "prodi", "role", "photo_url")})
         title = r["title"] or (peer and (peer["name"] or peer["email"])) or "Chat"
         last_message = None
         if r["last_id"]:
@@ -197,7 +198,7 @@ def contacts():
         like = f"%{search}%"
         params += [like, like, like]
     sql += " ORDER BY COALESCE(name, email) LIMIT 50"
-    return ok(query_all(sql, params))
+    return ok([presence.enrich(row) for row in query_all(sql, params)])
 
 
 # ================================================================
@@ -300,10 +301,10 @@ def create_group():
 def chat_members(chat_id):
     if not g.user or not _membership(chat_id):
         return error("Chat tidak ditemukan", 404)
-    return ok(query_all(
+    return ok([presence.enrich(row) for row in query_all(
         "SELECT u.id, COALESCE(u.name,'Pengguna') AS name, u.photo_url "
         "FROM conversation_members cm JOIN users u ON u.id=cm.user_id "
-        "WHERE cm.conversation_id=%s ORDER BY u.name,u.id", (chat_id,)))
+        "WHERE cm.conversation_id=%s ORDER BY u.name,u.id", (chat_id,))])
 
 
 # ================================================================
@@ -360,6 +361,11 @@ def get_messages(chat_id):
     has_more = after_id is None and len(rows) == limit
     _mark_delivered([chat_id])
     delivered, read_id = _others_progress(chat_id)
+    peer = query_one("SELECT u.id,u.name,u.email,u.photo_url FROM conversations c "
+                     "JOIN conversation_members cm ON cm.conversation_id=c.id "
+                     "JOIN users u ON u.id=cm.user_id "
+                     "WHERE c.id=%s AND c.type='private' AND u.id<>%s",
+                     (chat_id,g.user["id"]))
     return ok(
         [_clean_message(r) for r in rows],
         delivered_up_to=delivered,
@@ -368,6 +374,7 @@ def get_messages(chat_id):
         cursor_time=state["cursor_time"],
         typing=bool(state["typing"]),
         changes=[_clean_message(r) for r in changes],
+        peer=presence.enrich(peer) if peer else None,
     )
 
 

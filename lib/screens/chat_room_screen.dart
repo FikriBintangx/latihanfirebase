@@ -5,6 +5,7 @@ import 'package:record/record.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart' as photo;
 import 'package:path_provider/path_provider.dart';
 
 import 'chat_search.dart';
@@ -209,8 +210,90 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
   Future<void> _pick() async {
     if (_busy) return;
+    final choice = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.camera_alt_outlined),
+              title: const Text('Kamera'),
+              subtitle: const Text('Ambil foto langsung'),
+              onTap: () => Navigator.pop(ctx, 'camera'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.photo_library_outlined),
+              title: const Text('Galeri'),
+              subtitle: const Text('Pilih foto'),
+              onTap: () => Navigator.pop(ctx, 'gallery'),
+            ),
+            ListTile(
+              leading: const Icon(Icons.description_outlined),
+              title: const Text('Dokumen dan file'),
+              onTap: () => Navigator.pop(ctx, 'file'),
+            ),
+          ],
+        ),
+      ),
+    );
+    if (choice == null || !mounted || _busy) return;
     setState(() => _busy = true);
     try {
+      if (choice != 'file') {
+        final image = await photo.ImagePicker().pickImage(
+          source: choice == 'camera'
+              ? photo.ImageSource.camera
+              : photo.ImageSource.gallery,
+          maxWidth: 1800,
+          maxHeight: 1800,
+          imageQuality: 85,
+          requestFullMetadata: false,
+        );
+        if (image == null || !mounted) return;
+        if (await image.length() > 5 * 1024 * 1024) {
+          throw ApiException('Ukuran foto maksimal 5 MB');
+        }
+        final bytes = await image.readAsBytes();
+        final ext = ChatFormat.imageExtension(bytes);
+        if (ext == null) {
+          throw ApiException(
+            'Format foto tidak didukung. Pilih JPG, PNG, atau WebP.',
+          );
+        }
+        if (!mounted) return;
+        final confirmed = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Kirim foto?'),
+            content: ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 320),
+                child: Image.memory(bytes, fit: BoxFit.contain),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.pop(ctx, false),
+                child: const Text('Batal'),
+              ),
+              FilledButton(
+                onPressed: () => Navigator.pop(ctx, true),
+                child: const Text('Kirim'),
+              ),
+            ],
+          ),
+        );
+        if (confirmed == true && mounted) {
+          await _sendText(
+            filename: 'Foto-${DateTime.now().millisecondsSinceEpoch}.$ext',
+            bytes: bytes,
+          );
+        }
+        return;
+      }
       final files = await FilePicker.pickFiles(
         type: FileType.custom,
         allowedExtensions: [
@@ -299,6 +382,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   int _readUpTo = 0;
   bool _hasMore = false;
   bool _loading = true;
+  ChatUser? _livePeer;
+  bool _presenceAvailable = true;
   bool _loadingOlder = false;
   String? _error;
 
@@ -310,6 +395,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   void initState() {
     super.initState();
     NotificationService.activeChatId = widget.chatId;
+    _livePeer = widget.peer;
     _scrollCtrl.addListener(_onScroll);
     _loadInitial();
 
@@ -373,6 +459,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         _syncedId = page.messages.lastOrNull?.id ?? 0;
         _cursor = page.cursor;
         _typing = page.typing;
+        _livePeer = page.peer ?? _livePeer;
+        _presenceAvailable = true;
         _messages
           ..clear()
           ..addAll(page.messages);
@@ -414,6 +502,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       );
       if (!mounted) return;
       bool changed = _typing != page.typing || page.changes.isNotEmpty;
+      if (page.peer != null) {
+        changed =
+            changed ||
+            !_presenceAvailable ||
+            _livePeer?.isOnline != page.peer!.isOnline ||
+            _livePeer?.lastSeenAt != page.peer!.lastSeenAt ||
+            _livePeer?.photoUrl != page.peer!.photoUrl;
+        _livePeer = page.peer;
+      }
+      _presenceAvailable = true;
       _typing = page.typing;
       _cursor = page.cursor;
       for (final m in page.changes) {
@@ -450,7 +548,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     } catch (e) {
       // Polling gagal → diam-diam, dicoba lagi 2 detik kemudian
       debugPrint('[CHAT] Polling error: $e');
-      if (mounted && _typing) setState(() => _typing = false);
+      if (mounted && (_typing || _presenceAvailable)) {
+        setState(() {
+          _typing = false;
+          _presenceAvailable = false;
+        });
+      }
     } finally {
       _polling = false;
     }
@@ -637,10 +740,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         ? "sedang mengetik..."
         : widget.isGroup
         ? '${widget.memberCount} anggota'
-        : widget.peer != null
+        : !_presenceAvailable
+        ? 'Status tidak tersedia'
+        : _livePeer != null
         ? ChatFormat.lastSeen(
-            widget.peer!.lastSeenAt,
-            isOnline: widget.peer!.isOnline,
+            _livePeer!.lastSeenAt,
+            isOnline: _livePeer!.isOnline,
           )
         : null;
 
@@ -697,10 +802,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               else
                 ChatAvatar(
                   name: widget.title,
-                  photoUrl: widget.peer?.photoUrl,
+                  photoUrl: _livePeer?.photoUrl,
                   radius: 19,
-                  showOnlineDot: widget.peer != null,
-                  isOnline: widget.peer?.isOnline ?? false,
+                  showOnlineDot: _livePeer != null,
+                  isOnline:
+                      _presenceAvailable && (_livePeer?.isOnline ?? false),
                 ),
               const SizedBox(width: 10),
               Expanded(
@@ -724,7 +830,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                         style: TextStyle(
                           fontSize: 11.5,
                           fontWeight: FontWeight.w500,
-                          color: (_typing || (widget.peer?.isOnline ?? false))
+                          color:
+                              (_typing ||
+                                  (_presenceAvailable &&
+                                      (_livePeer?.isOnline ?? false)))
                               ? c.success
                               : c.muted,
                         ),
@@ -865,7 +974,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               msg.senderPhotoUrl ??
               (msg.isMine
                   ? FirebaseAuth.instance.currentUser?.photoURL
-                  : widget.peer?.photoUrl),
+                  : _livePeer?.photoUrl),
           onReactionTap: msg.deleted || msg.id == null
               ? null
               : () => _actions(msg),

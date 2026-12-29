@@ -8,6 +8,7 @@ import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/fcm_token_card.dart';
 import 'package:login_firebase/models/user_profile.dart';
 import 'package:login_firebase/notification_service.dart';
+import 'package:login_firebase/presence_service.dart';
 import 'package:login_firebase/screens/chat_list_screen.dart';
 import 'package:login_firebase/screens/inbox_screen.dart';
 import 'package:login_firebase/screens/profile_screen.dart';
@@ -51,6 +52,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<UserProfile> _syncWithBackend() async {
     final profile = await ApiService.login();
+    PresenceService.instance.onlineAfterLogin();
     // Daftarkan device & muat badge di background agar Dashboard langsung tampil
     _registerDeviceInBackground();
     _loadUnread();
@@ -60,8 +62,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
   Future<void> _registerDeviceInBackground() async {
     try {
-      final token = await NotificationService.getToken()
-          .timeout(const Duration(seconds: 8), onTimeout: () => null);
+      final token = await NotificationService.getToken().timeout(
+        const Duration(seconds: 8),
+        onTimeout: () => null,
+      );
       if (token != null) await ApiService.registerDevice(token);
     } on ApiException catch (e) {
       debugPrint('[API] Gagal mendaftarkan device: $e');
@@ -103,6 +107,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
   }
 
   Future<void> _logout() async {
+    await PresenceService.instance.offline().timeout(
+      const Duration(seconds: 3),
+      onTimeout: () {},
+    );
     try {
       final token = await NotificationService.getToken();
       if (token != null) await ApiService.unregisterDevice(token);
@@ -148,8 +156,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               backgroundColor: c.danger,
               label: Text(
                 '$_unreadChats',
-                style:
-                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               child: Icon(Icons.chat_rounded, color: c.muted),
             ),
@@ -162,8 +172,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               backgroundColor: c.danger,
               label: Text(
                 '$_unread',
-                style:
-                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+                style: const TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
               child: Icon(Icons.notifications_rounded, color: c.muted),
             ),
@@ -200,8 +212,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
                           color: c.dangerSoft,
                           shape: BoxShape.circle,
                         ),
-                        child: Icon(Icons.cloud_off_rounded,
-                            size: 28, color: c.danger),
+                        child: Icon(
+                          Icons.cloud_off_rounded,
+                          size: 28,
+                          color: c.danger,
+                        ),
                       ),
                       const SizedBox(height: 16),
                       Text(
@@ -295,8 +310,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
                               backgroundImage: photo != null
                                   ? NetworkImage(photo)
                                   : const AssetImage(
-                                          'assets/images/profile_biru.jpg')
-                                      as ImageProvider,
+                                      'assets/images/profile_biru.jpg',
+                                    ) as ImageProvider,
                             ),
                             // Status online
                             Positioned(
@@ -308,8 +323,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
                                 decoration: BoxDecoration(
                                   color: c.success,
                                   shape: BoxShape.circle,
-                                  border:
-                                      Border.all(color: c.surface, width: 4),
+                                  border: Border.all(
+                                    color: c.surface,
+                                    width: 4,
+                                  ),
                                 ),
                               ),
                             ),
@@ -317,11 +334,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
                         ),
                       ),
                     ),
-                    Positioned(
-                      right: 12,
-                      top: 94,
-                      child: _RoleChip(p.role),
-                    ),
+                    Positioned(right: 12, top: 94, child: _RoleChip(p.role)),
                   ],
                 ),
               ),
@@ -453,8 +466,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (_unreadChats > 0)
                 Container(
                   constraints: const BoxConstraints(minWidth: 22),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   margin: const EdgeInsets.only(right: 6),
                   decoration: BoxDecoration(
                     color: c.danger,
@@ -521,8 +536,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
               if (_unread > 0)
                 Container(
                   constraints: const BoxConstraints(minWidth: 22),
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   margin: const EdgeInsets.only(right: 6),
                   decoration: BoxDecoration(
                     color: c.danger,
@@ -567,8 +584,11 @@ class _DashboardScreenState extends State<DashboardScreen> {
               Divider(height: 1, indent: 52, color: c.border),
               _infoRow(Icons.school_rounded, 'Program Studi', p.prodi),
               Divider(height: 1, indent: 52, color: c.border),
-              _infoRow(Icons.calendar_month_rounded, 'Angkatan',
-                  p.angkatan?.toString()),
+              _infoRow(
+                Icons.calendar_month_rounded,
+                'Angkatan',
+                p.angkatan?.toString(),
+              ),
               Divider(height: 1, indent: 52, color: c.border),
               _infoRow(Icons.phone_rounded, 'No. HP', p.phone),
             ],
@@ -583,8 +603,10 @@ class _DashboardScreenState extends State<DashboardScreen> {
           child: Theme(
             data: Theme.of(context).copyWith(dividerColor: Colors.transparent),
             child: ExpansionTile(
-              tilePadding:
-                  const EdgeInsets.symmetric(horizontal: 14, vertical: 2),
+              tilePadding: const EdgeInsets.symmetric(
+                horizontal: 14,
+                vertical: 2,
+              ),
               childrenPadding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
               iconColor: c.muted,
               collapsedIconColor: c.faint,
@@ -718,6 +740,5 @@ class _GridPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GridPainter old) =>
-      old.color != color;
+  bool shouldRepaint(_GridPainter old) => old.color != color;
 }

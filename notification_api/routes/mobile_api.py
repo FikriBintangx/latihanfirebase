@@ -16,6 +16,8 @@ dan hanya bisa mengakses data MILIK user yang login ("me").
 | PATCH  | /api/me/notifications/read-all         | tandai semua dibaca             |
 """
 from flask import Blueprint, g, request
+import re
+import presence
 from pymysql.err import IntegrityError
 
 from auth import require_firebase_user
@@ -94,6 +96,20 @@ def update_profile():
     except IntegrityError:
         return error("NIM sudah dipakai user lain", 409, {"nim": "NIM sudah terdaftar"})
     return ok(_me(), "Profil diperbarui")
+
+
+@bp.post("/presence")
+@require_firebase_user
+def update_presence():
+    if g.user is None:
+        return _need_login_first()
+    body = request.get_json(silent=True)
+    if (not isinstance(body,dict) or not isinstance(body.get("session"),str)
+            or not re.fullmatch(r"[a-f0-9]{32}",body["session"])
+            or type(body.get("active")) is not bool):
+        return error("Status kehadiran tidak valid",422)
+    presence.touch(g.user["id"],body["session"],body["active"])
+    return ok(presence.snapshot(g.user["id"]))
 
 
 # ---------------------------------------------------------------- DEVICE

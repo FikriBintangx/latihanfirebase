@@ -24,11 +24,20 @@ class _ChatListScreenState extends State<ChatListScreen> {
   bool _searching = false;
   late Future<ChatList> _future;
   StreamSubscription? _msgSub;
+  Timer? _presenceTimer;
+  bool _refreshing = false;
 
   @override
   void initState() {
     super.initState();
     _future = ApiService.getChats();
+    _presenceTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (mounted &&
+          ModalRoute.of(context)?.isCurrent == true &&
+          WidgetsBinding.instance.lifecycleState == AppLifecycleState.resumed) {
+        _refresh();
+      }
+    });
     _msgSub = NotificationService.onForegroundMessage.listen((msg) {
       final type = msg.data['type'];
       if (type == 'chat' || type == 'chat_read') {
@@ -40,15 +49,22 @@ class _ChatListScreenState extends State<ChatListScreen> {
   @override
   void dispose() {
     _msgSub?.cancel();
+    _presenceTimer?.cancel();
     _searchCtrl.dispose();
     super.dispose();
   }
 
   Future<void> _refresh() async {
+    if (!mounted || _refreshing) return;
+    _refreshing = true;
     final next = ApiService.getChats();
-    if (!mounted) return;
     setState(() => _future = next);
-    await next;
+    try {
+      await next;
+    } catch (_) {
+    } finally {
+      _refreshing = false;
+    }
   }
 
   Future<void> _openRoom(Conversation chat) async {
@@ -124,7 +140,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
       body: FutureBuilder<ChatList>(
         future: _future,
         builder: (context, snapshot) {
-          if (snapshot.connectionState == ConnectionState.waiting) {
+          if (snapshot.connectionState == ConnectionState.waiting &&
+              !snapshot.hasData) {
             return Center(
               child: CupertinoActivityIndicator(radius: 13, color: c.faint),
             );

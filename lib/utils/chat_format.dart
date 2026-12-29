@@ -4,6 +4,22 @@ class ChatFormat {
 
   static String _two(int n) => n.toString().padLeft(2, '0');
 
+  /// Recognize supported image encodings from bytes, not a misleading filename.
+  static String? imageExtension(List<int> bytes) {
+    bool at(int offset, List<int> prefix) =>
+        bytes.length >= offset + prefix.length &&
+        List.generate(
+          prefix.length,
+          (i) => bytes[offset + i] == prefix[i],
+        ).every((v) => v);
+    if (at(0, [0xff, 0xd8, 0xff])) return 'jpg';
+    if (at(0, [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])) return 'png';
+    if (at(0, [0x52, 0x49, 0x46, 0x46]) && at(8, [0x57, 0x45, 0x42, 0x50])) {
+      return 'webp';
+    }
+    return null;
+  }
+
   /// Format jam HH:mm (contoh: 14:05).
   static String time(DateTime dt) => '${_two(dt.hour)}:${_two(dt.minute)}';
 
@@ -28,8 +44,18 @@ class ChatFormat {
     final yesterday = now.subtract(const Duration(days: 1));
     if (isSameDay(dt, yesterday)) return 'Kemarin';
     const months = [
-      'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-      'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
+      'Jan',
+      'Feb',
+      'Mar',
+      'Apr',
+      'Mei',
+      'Jun',
+      'Jul',
+      'Agu',
+      'Sep',
+      'Okt',
+      'Nov',
+      'Des',
     ];
     return '${dt.day} ${months[dt.month - 1]} ${dt.year}';
   }

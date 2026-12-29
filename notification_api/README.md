@@ -104,3 +104,10 @@ Untuk tes integrasi, siapkan MySQL lokal sementara dengan ketiga skema di atas. 
 - POST /api/me/chats/group menerima title dan user_ids. GET /api/me/chats/{id}/members hanya dapat diakses anggota.
 - Foto pengirim di payload pesan (sender_photo_url), push semua anggota lain, centang baca berdasarkan seluruh anggota.
 - Tidak perlu migrasi tambahan jika schema_chat.sql dan schema_chat_features.sql sudah diterapkan.
+
+### Kehadiran dan kamera (v1.4.1)
+
+- Aplikasi aktif memperbarui lease presence setiap 12 detik; status online kedaluwarsa setelah 35 detik tanpa heartbeat. Saat background/logout, sesi perangkat dikosongkan tanpa memengaruhi perangkat lain.
+- Status dan waktu terakhir aktif diberikan oleh API kontak, daftar percakapan, dan polling ruang pesan. Status presence disimpan sementara dalam proses Flask dan akan terisi lagi setelah restart. APK v1.4.0 juga dapat memperbarui lease pendek melalui polling panggilan foreground.
+- Tombol + ruang chat menawarkan kamera, galeri dan dokumen. Kamera/galeri menampilkan preview sebelum pengguna menekan Kirim; format foto JPG, PNG, WebP, maksimal 5 MiB.
+- Tidak ada migrasi database tambahan.

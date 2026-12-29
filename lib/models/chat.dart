@@ -36,7 +36,7 @@ class ChatUser {
     role: json['role']?.toString(),
     photoUrl: json['photo_url']?.toString(),
     lastSeenAt: json['last_seen_at'] != null
-        ? DateTime.tryParse(json['last_seen_at'].toString())
+        ? DateTime.tryParse(json['last_seen_at'].toString())?.toLocal()
         : null,
     isOnline: json['is_online'] as bool? ?? false,
   );
@@ -208,6 +208,7 @@ class ChatList {
 /// Hasil GET /api/me/chats/{id}/messages.
 class MessagePage {
   final List<ChatMessage> messages;
+  final ChatUser? peer;
   final int deliveredUpTo;
   final int readUpTo;
   final bool hasMore;
@@ -220,6 +221,7 @@ class MessagePage {
     this.cursor,
     this.changes = const [],
     required this.messages,
+    this.peer,
     required this.deliveredUpTo,
     required this.readUpTo,
     required this.hasMore,

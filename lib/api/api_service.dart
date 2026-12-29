@@ -27,6 +27,7 @@ class ApiException implements Exception {
 /// Halaman (screen) TIDAK memanggil http langsung, cukup memanggil ApiService.
 class ApiService {
   ApiService._();
+  static String? presenceSession;
 
   // ================================================================
   //  BAGIAN 1 — "Mesin" request: header, kirim, baca JSON, cek error
@@ -51,6 +52,7 @@ class ApiService {
       'Content-Type': 'application/json',
       'Accept': 'application/json',
       'ngrok-skip-browser-warning': 'true',
+      'X-Presence-Session': ?presenceSession,
     };
   }
 
@@ -244,6 +246,14 @@ class ApiService {
         .toList();
   }
 
+  static Future<void> setPresence(String session, bool active) async {
+    await _send(
+      'POST',
+      '/me/presence',
+      body: {'session': session, 'active': active},
+    );
+  }
+
   static Future<List<dynamic>> callIceServers() async =>
       (await _send('GET', '/me/calls/ice'))['data'] as List;
   static Future<Map<String, dynamic>?> incomingCall() async =>
@@ -297,6 +307,9 @@ class ApiService {
     final json = await _send('GET', '/me/chats/$chatId/messages$query');
     return MessagePage(
       typing: json['typing'] == true,
+      peer: json['peer'] is Map<String, dynamic>
+          ? ChatUser.fromJson(json['peer'])
+          : null,
       cursor: json['cursor_time'],
       changes: (json['changes'] as List? ?? [])
           .map((e) => ChatMessage.fromJson(e))

@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:login_firebase/models/chat.dart';
 import 'package:login_firebase/widgets/chat_widgets.dart';
+import 'package:login_firebase/utils/chat_format.dart';
 
 void main() {
   final message = ChatMessage.fromJson({
@@ -187,5 +188,28 @@ void main() {
     expect(group.displayTitle, 'Kelas');
     expect(group.memberCount, 3);
     expect(group.peer, isNull);
+  });
+  test('Presence parse UTC dan status online', () {
+    final user = ChatUser.fromJson({
+      'id': 1,
+      'name': 'QA',
+      'is_online': true,
+      'last_seen_at': '2026-12-29T04:00:00+00:00',
+    });
+    expect(user.isOnline, isTrue);
+    expect(user.lastSeenAt?.toUtc(), DateTime.utc(2026, 12, 29, 4));
+    expect(
+      ChatFormat.lastSeen(user.lastSeenAt, isOnline: user.isOnline),
+      'Online',
+    );
+  });
+  test('Format foto kamera dan galeri diverifikasi dari magic bytes', () {
+    expect(ChatFormat.imageExtension([255, 216, 255]), 'jpg');
+    expect(ChatFormat.imageExtension([137, 80, 78, 71, 13, 10, 26, 10]), 'png');
+    expect(
+      ChatFormat.imageExtension([82, 73, 70, 70, 0, 0, 0, 0, 87, 69, 66, 80]),
+      'webp',
+    );
+    expect(ChatFormat.imageExtension([1, 2, 3]), isNull);
   });
 }
