@@ -244,6 +244,39 @@ class ApiService {
         .toList();
   }
 
+  static Future<List<dynamic>> callIceServers() async =>
+      (await _send('GET', '/me/calls/ice'))['data'] as List;
+  static Future<Map<String, dynamic>?> incomingCall() async =>
+      (await _send('GET', '/me/calls/incoming'))['data']
+          as Map<String, dynamic>?;
+  static Future<Map<String, dynamic>> startCall(int chatId, bool video) async =>
+      (await _send(
+        'POST',
+        '/me/chats/$chatId/call',
+        body: {'video': video},
+      ))['data'];
+  static Future<Map<String, dynamic>> pollCall(String id, int after) async =>
+      (await _send('GET', '/me/calls/$id?after=$after'))['data'];
+  static Future<Map<String, dynamic>> joinCall(String id) async =>
+      (await _send('POST', '/me/calls/$id/join'))['data'];
+  static Future<void> sendCallSignal(
+    String id,
+    int to,
+    String join,
+    String type,
+    Map<String, dynamic> data,
+  ) async {
+    await _send(
+      'POST',
+      '/me/calls/$id/signal',
+      body: {'to_id': to, 'to_join': join, 'type': type, 'data': data},
+    );
+  }
+
+  static Future<void> leaveCall(String id) async {
+    await _send('POST', '/me/calls/$id/leave');
+  }
+
   /// GET /api/me/chats/{id}/messages — ambil pesan (polling / pesan lama).
   static Future<MessagePage> getMessages(
     int chatId, {

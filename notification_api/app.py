@@ -28,7 +28,7 @@ from werkzeug.exceptions import HTTPException
 from config import Config
 from db import close_db
 from responses import error, ok
-from routes import admin_api, chat_api, mobile_api, web
+from routes import admin_api, chat_api, call_api, mobile_api, web
 
 
 class JSONProvider(DefaultJSONProvider):
@@ -49,6 +49,7 @@ app.json.ensure_ascii = False
 app.teardown_appcontext(close_db)
 
 app.register_blueprint(mobile_api.bp)
+app.register_blueprint(call_api.bp)
 app.register_blueprint(chat_api.bp)  # [Materi 10] fitur chat
 app.register_blueprint(admin_api.bp)
 app.register_blueprint(web.bp)

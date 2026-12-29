@@ -10,6 +10,7 @@ import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_detail_screen.dart';
 import 'package:login_firebase/screens/chat_room_screen.dart';
+import 'package:login_firebase/screens/call_screen.dart';
 
 /// Kunci global Navigator, supaya kita bisa pindah halaman
 /// dari luar widget (misalnya saat notifikasi di-klik).
@@ -71,6 +72,36 @@ class NotificationService {
     } catch (e) {
       debugPrint('[FCM] Gagal mengambil token: $e');
       return null;
+    }
+  }
+
+  static Timer? _callTimer;
+  static bool _checkingCall = false;
+  static Future<void> _checkIncomingCall() async {
+    if (_checkingCall ||
+        CallScreen.isShowing ||
+        WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed ||
+        FirebaseAuth.instance.currentUser == null) {
+      return;
+    }
+    _checkingCall = true;
+    try {
+      final call = await ApiService.incomingCall();
+      final nav = navigatorKey.currentState;
+      if (call != null && nav != null && !CallScreen.isShowing) {
+        unawaited(
+          CallScreen.present(
+            nav,
+            callId: call['id'],
+            title: call['title'],
+            video: call['video'] == true,
+          ),
+        );
+      }
+    } catch (_) {
+      // Backend may be offline; polling will retry only while app is active.
+    } finally {
+      _checkingCall = false;
     }
   }
 
@@ -136,6 +167,11 @@ class NotificationService {
 
     // 5. FOREGROUND: pesan masuk saat aplikasi sedang dibuka
     FirebaseMessaging.onMessage.listen(_showForegroundNotification);
+    _callTimer?.cancel();
+    _callTimer = Timer.periodic(
+      const Duration(seconds: 4),
+      (_) => _checkIncomingCall(),
+    );
 
     // 6. BACKGROUND -> klik notifikasi -> aplikasi kembali terbuka
     FirebaseMessaging.onMessageOpenedApp.listen((RemoteMessage message) {
@@ -165,6 +201,10 @@ class NotificationService {
     debugPrint('[FCM] Pesan FOREGROUND: ${message.notification?.title}');
     _foregroundController.add(message); // [Materi 9]
     final data = message.data;
+    if (data['type'] == 'call') {
+      unawaited(_checkIncomingCall());
+      return;
+    }
     if (data['type'] == 'chat_read') return;
     if (data['type'] == 'chat') {
       final cid = int.tryParse(data['chat_id']?.toString() ?? '');
@@ -203,6 +243,23 @@ class NotificationService {
   /// Buka halaman detail notifikasi atau ruang chat ([Materi 10]).
   static void _openDetail(Map<String, dynamic> data) {
     void push() {
+      if (data['type'] == 'call') {
+        final id = data['call_id']?.toString();
+        final nav = navigatorKey.currentState;
+        if (id != null &&
+            nav != null &&
+            FirebaseAuth.instance.currentUser != null) {
+          unawaited(
+            CallScreen.present(
+              nav,
+              callId: id,
+              title: 'Panggilan masuk',
+              video: data['video'] == 'true',
+            ),
+          );
+        }
+        return;
+      }
       if (data['type'] == 'chat') {
         final chatId = int.tryParse(data['chat_id']?.toString() ?? '');
         if (chatId != null) {

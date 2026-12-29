@@ -8,6 +8,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
 
 import 'chat_search.dart';
+import 'call_screen.dart';
 
 import 'dart:async';
 
@@ -653,12 +654,26 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           child: Divider(color: c.border, height: 1),
         ),
         actions: [
-          if (widget.isGroup)
-            IconButton(
-              tooltip: 'Anggota grup',
-              icon: const Icon(Icons.group_outlined),
-              onPressed: _showMembers,
+          IconButton(
+            tooltip: 'Panggilan suara',
+            icon: const Icon(Icons.call_outlined),
+            onPressed: () => CallScreen.present(
+              Navigator.of(context),
+              chatId: widget.chatId,
+              title: widget.title,
+              video: false,
             ),
+          ),
+          IconButton(
+            tooltip: 'Panggilan video',
+            icon: const Icon(Icons.videocam_outlined),
+            onPressed: () => CallScreen.present(
+              Navigator.of(context),
+              chatId: widget.chatId,
+              title: widget.title,
+              video: true,
+            ),
+          ),
           IconButton(
             tooltip: 'Cari pesan',
             icon: const Icon(Icons.search),
@@ -669,53 +684,56 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           ),
         ],
         titleSpacing: 0,
-        title: Row(
-          children: [
-            if (widget.isGroup)
-              CircleAvatar(
-                radius: 19,
-                backgroundColor: c.accentSoft,
-                child: Icon(Icons.group, color: c.accent),
-              )
-            else
-              ChatAvatar(
-                name: widget.title,
-                photoUrl: widget.peer?.photoUrl,
-                radius: 19,
-                showOnlineDot: widget.peer != null,
-                isOnline: widget.peer?.isOnline ?? false,
-              ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    widget.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w700,
-                    ),
-                  ),
-                  if (statusText != null)
+        title: InkWell(
+          onTap: widget.isGroup ? _showMembers : null,
+          child: Row(
+            children: [
+              if (widget.isGroup)
+                CircleAvatar(
+                  radius: 19,
+                  backgroundColor: c.accentSoft,
+                  child: Icon(Icons.group, color: c.accent),
+                )
+              else
+                ChatAvatar(
+                  name: widget.title,
+                  photoUrl: widget.peer?.photoUrl,
+                  radius: 19,
+                  showOnlineDot: widget.peer != null,
+                  isOnline: widget.peer?.isOnline ?? false,
+                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
                     Text(
-                      statusText,
+                      widget.title,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w500,
-                        color: (_typing || (widget.peer?.isOnline ?? false))
-                            ? c.success
-                            : c.muted,
+                      style: const TextStyle(
+                        fontSize: 17,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
-                ],
+                    if (statusText != null)
+                      Text(
+                        statusText,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w500,
+                          color: (_typing || (widget.peer?.isOnline ?? false))
+                              ? c.success
+                              : c.muted,
+                        ),
+                      ),
+                  ],
+                ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
       body: Column(
