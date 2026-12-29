@@ -21,6 +21,9 @@ class _ContactsScreenState extends State<ContactsScreen> {
   Timer? _debounce;
   late Future<List<ChatUser>> _future;
   bool _opening = false;
+  bool _group = false;
+  final _groupTitle = TextEditingController();
+  final _selected = <int, ChatUser>{};
 
   @override
   void initState() {
@@ -32,6 +35,7 @@ class _ContactsScreenState extends State<ContactsScreen> {
   void dispose() {
     _debounce?.cancel();
     _searchCtrl.dispose();
+    _groupTitle.dispose();
     super.dispose();
   }
 
@@ -61,12 +65,54 @@ class _ContactsScreenState extends State<ContactsScreen> {
       );
     } on ApiException catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.message)),
-      );
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(e.message)));
     } finally {
       if (mounted) setState(() => _opening = false);
     }
+  }
+
+  Future<void> _createGroup() async {
+    if (_opening || _groupTitle.text.trim().isEmpty || _selected.length < 2) {
+      return;
+    }
+    setState(() => _opening = true);
+    try {
+      final conv = await ApiService.createGroup(
+        _groupTitle.text.trim(),
+        _selected.keys.toList(),
+      );
+      if (!mounted) return;
+      Navigator.pushReplacement(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ChatRoomScreen(
+            chatId: conv.id,
+            title: conv.displayTitle,
+            isGroup: true,
+            memberCount: conv.memberCount,
+          ),
+        ),
+      );
+    } on ApiException catch (e) {
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(SnackBar(content: Text(e.message)));
+      }
+    } finally {
+      if (mounted) setState(() => _opening = false);
+    }
+  }
+
+  void _toggleMember(ChatUser user) {
+    if (_opening) return;
+    setState(() {
+      if (_selected.containsKey(user.id)) {
+        _selected.remove(user.id);
+      } else if (_selected.length < 49) {
+        _selected[user.id] = user;
+      }
+    });
   }
 
   @override
@@ -74,10 +120,65 @@ class _ContactsScreenState extends State<ContactsScreen> {
     final c = context.dc;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Pilih Kontak'),
+        title: Text(_group ? 'Grup baru' : 'Pilih Kontak'),
+        actions: [
+          TextButton.icon(
+            onPressed: _opening
+                ? null
+                : () => setState(() {
+                    _group = !_group;
+                    _selected.clear();
+                  }),
+            icon: Icon(
+              _group ? Icons.person_outline : Icons.group_add_outlined,
+            ),
+            label: Text(_group ? 'Pribadi' : 'Grup baru'),
+          ),
+        ],
       ),
       body: Column(
         children: [
+          if (_group) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+              child: TextField(
+                controller: _groupTitle,
+                maxLength: 100,
+                onChanged: (_) => setState(() {}),
+                decoration: const InputDecoration(labelText: 'Nama grup'),
+              ),
+            ),
+            if (_selected.isNotEmpty)
+              SizedBox(
+                height: 44,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  children: [
+                    for (final user in _selected.values)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 5),
+                        child: InputChip(
+                          label: Text(user.displayName),
+                          onDeleted: _opening
+                              ? null
+                              : () => _toggleMember(user),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Text(
+                  '${_selected.length} dipilih · Minimal 2 kontak',
+                  style: TextStyle(color: c.muted, fontSize: 12),
+                ),
+              ),
+            ),
+          ],
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
             child: TextField(
@@ -100,15 +201,17 @@ class _ContactsScreenState extends State<ContactsScreen> {
               ),
             ),
           ),
-          if (_opening)
-            const LinearProgressIndicator(minHeight: 2),
+          if (_opening) const LinearProgressIndicator(minHeight: 2),
           Expanded(
             child: FutureBuilder<List<ChatUser>>(
               future: _future,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
                   return Center(
-                    child: CupertinoActivityIndicator(radius: 13, color: c.faint),
+                    child: CupertinoActivityIndicator(
+                      radius: 13,
+                      color: c.faint,
+                    ),
                   );
                 }
                 if (snapshot.hasError) {
@@ -118,7 +221,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       child: Column(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          Icon(Icons.cloud_off_rounded, size: 42, color: c.danger),
+                          Icon(
+                            Icons.cloud_off_rounded,
+                            size: 42,
+                            color: c.danger,
+                          ),
                           const SizedBox(height: 12),
                           Text(
                             snapshot.error.toString(),
@@ -127,8 +234,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
                           ),
                           const SizedBox(height: 16),
                           FilledButton.icon(
-                            onPressed: () => setState(() => _future =
-                                ApiService.getContacts(search: _searchCtrl.text)),
+                            onPressed: () => setState(
+                              () => _future = ApiService.getContacts(
+                                search: _searchCtrl.text,
+                              ),
+                            ),
                             icon: const Icon(Icons.refresh_rounded, size: 18),
                             label: const Text('Coba lagi'),
                           ),
@@ -161,7 +271,13 @@ class _ContactsScreenState extends State<ContactsScreen> {
                     ].join(' • ');
 
                     return ListTile(
-                      onTap: () => _startChat(u),
+                      onTap: () => _group ? _toggleMember(u) : _startChat(u),
+                      trailing: _group
+                          ? Checkbox(
+                              value: _selected.containsKey(u.id),
+                              onChanged: (_) => _toggleMember(u),
+                            )
+                          : null,
                       leading: ChatAvatar(
                         name: u.displayName,
                         photoUrl: u.photoUrl,
@@ -190,6 +306,22 @@ class _ContactsScreenState extends State<ContactsScreen> {
           ),
         ],
       ),
+      bottomNavigationBar: _group
+          ? SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: FilledButton(
+                  onPressed:
+                      !_opening &&
+                          _selected.length >= 2 &&
+                          _groupTitle.text.trim().isNotEmpty
+                      ? _createGroup
+                      : null,
+                  child: Text('Buat grup (${_selected.length + 1} anggota)'),
+                ),
+              ),
+            )
+          : null,
     );
   }
 }

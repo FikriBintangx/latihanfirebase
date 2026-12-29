@@ -36,7 +36,9 @@ class NotificationService {
       FlutterLocalNotificationsPlugin();
 
   static const String defaultTopic = 'kelas';
-  static final ValueNotifier<bool> isSubscribedKelas = ValueNotifier<bool>(true);
+  static final ValueNotifier<bool> isSubscribedKelas = ValueNotifier<bool>(
+    true,
+  );
 
   static Future<void> toggleTopicSubscription() async {
     if (isSubscribedKelas.value) {
@@ -63,9 +65,9 @@ class NotificationService {
     try {
       // ignore: deprecated_member_use
       return await _messaging.getToken().timeout(
-            const Duration(seconds: 8),
-            onTimeout: () => null,
-          );
+        const Duration(seconds: 8),
+        onTimeout: () => null,
+      );
     } catch (e) {
       debugPrint('[FCM] Gagal mengambil token: $e');
       return null;
@@ -204,21 +206,26 @@ class NotificationService {
       if (data['type'] == 'chat') {
         final chatId = int.tryParse(data['chat_id']?.toString() ?? '');
         if (chatId != null) {
-          final title = data['chat_title']?.toString() ??
+          final title =
+              data['chat_title']?.toString() ??
               data['sender_name']?.toString() ??
               'Chat';
           navigatorKey.currentState?.push(
             MaterialPageRoute(
-              builder: (_) => ChatRoomScreen(chatId: chatId, title: title),
+              builder: (_) => ChatRoomScreen(
+                chatId: chatId,
+                title: title,
+                isGroup: data['chat_type'] == 'group',
+                memberCount:
+                    int.tryParse(data['member_count']?.toString() ?? '') ?? 2,
+              ),
             ),
           );
           return;
         }
       }
       navigatorKey.currentState?.push(
-        MaterialPageRoute(
-          builder: (_) => NotificationDetailScreen(data: data),
-        ),
+        MaterialPageRoute(builder: (_) => NotificationDetailScreen(data: data)),
       );
     }
 

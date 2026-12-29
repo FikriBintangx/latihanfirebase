@@ -59,6 +59,8 @@ class _ChatListScreenState extends State<ChatListScreen> {
           chatId: chat.id,
           title: chat.displayTitle,
           peer: chat.peer,
+          isGroup: chat.type == 'group',
+          memberCount: chat.memberCount,
         ),
       ),
     );
@@ -215,7 +217,7 @@ class _ChatListScreenState extends State<ChatListScreen> {
                       children: [
                         Expanded(
                           child: Text(
-                            'PESAN LANGSUNG',
+                            'PERCAKAPAN',
                             style: TextStyle(
                               color: c.muted,
                               fontSize: 12,
@@ -263,13 +265,20 @@ class _ChatTile extends StatelessWidget {
         padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
         child: Row(
           children: [
-            ChatAvatar(
-              name: chat.displayTitle,
-              photoUrl: chat.peer?.photoUrl,
-              radius: 22,
-              showOnlineDot: chat.peer != null,
-              isOnline: chat.peer?.isOnline ?? false,
-            ),
+            if (chat.type == 'group')
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: c.accentSoft,
+                child: Icon(Icons.group, color: c.accent),
+              )
+            else
+              ChatAvatar(
+                name: chat.displayTitle,
+                photoUrl: chat.peer?.photoUrl,
+                radius: 22,
+                showOnlineDot: chat.peer != null,
+                isOnline: chat.peer?.isOnline ?? false,
+              ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(
@@ -319,7 +328,10 @@ class _ChatTile extends StatelessWidget {
                       ],
                       Expanded(
                         child: Text(
-                          last?.body ?? 'Belum ada pesan',
+                          last?.body ??
+                              (chat.type == 'group'
+                                  ? '${chat.memberCount} anggota · Mulai obrolan'
+                                  : 'Belum ada pesan'),
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: TextStyle(

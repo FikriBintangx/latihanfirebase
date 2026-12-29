@@ -48,6 +48,7 @@ class ChatMessage {
   final int conversationId;
   final int senderId;
   final String? senderName;
+  final String? senderPhotoUrl;
   final String body;
   final String? clientId;
   final DateTime createdAt;
@@ -76,6 +77,7 @@ class ChatMessage {
     required this.conversationId,
     required this.senderId,
     this.senderName,
+    this.senderPhotoUrl,
     required this.body,
     this.clientId,
     required this.createdAt,
@@ -95,6 +97,7 @@ class ChatMessage {
     conversationId: (json['conversation_id'] as num).toInt(),
     senderId: (json['sender_id'] as num).toInt(),
     senderName: json['sender_name']?.toString(),
+    senderPhotoUrl: json['sender_photo_url']?.toString(),
     body: json['body']?.toString() ?? '',
     clientId: json['client_id']?.toString(),
     createdAt:
@@ -113,6 +116,7 @@ class ChatMessage {
     conversationId: conversationId,
     senderId: senderId,
     senderName: senderName,
+    senderPhotoUrl: senderPhotoUrl,
     replyId: replyId,
     quote: quote,
     filename: filename,

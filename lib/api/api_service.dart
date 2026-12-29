@@ -228,6 +228,22 @@ class ApiService {
     return Conversation.fromJson(json['data'] as Map<String, dynamic>);
   }
 
+  static Future<Conversation> createGroup(String title, List<int> ids) async {
+    final json = await _send(
+      'POST',
+      '/me/chats/group',
+      body: {'title': title, 'user_ids': ids},
+    );
+    return Conversation.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  static Future<List<ChatUser>> getChatMembers(int chatId) async {
+    final json = await _send('GET', '/me/chats/$chatId/members');
+    return (json['data'] as List)
+        .map((item) => ChatUser.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
   /// GET /api/me/chats/{id}/messages — ambil pesan (polling / pesan lama).
   static Future<MessagePage> getMessages(
     int chatId, {

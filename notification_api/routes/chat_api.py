@@ -24,7 +24,7 @@ from flask import Response, Blueprint, g, request
 from pymysql.err import IntegrityError
 
 from auth import require_firebase_user
-from db import execute, query_all, query_one
+from db import execute, get_db, query_all, query_one
 from push import push_to_users
 from responses import error, ok
 
@@ -91,6 +91,7 @@ def _clean_message(row: dict) -> dict:
         "conversation_id": row["conversation_id"],
         "sender_id": row["sender_id"],
         "sender_name": row.get("sender_name"),
+        "sender_photo_url": row.get("sender_photo_url"),
         "body": row["body"],
         "client_id": row["client_id"],
         "created_at": row["created_at"],
@@ -101,7 +102,7 @@ def _clean_message(row: dict) -> dict:
 MESSAGE_SELECT = (
     "SELECT m.id, m.conversation_id, m.sender_id, m.body, m.client_id, m.created_at, "
     "m.reply_id, q.body AS quote, m.filename, m.edited, m.deleted, m.reactions, "
-    "COALESCE(u.name, u.email) AS sender_name "
+    "COALESCE(u.name, u.email) AS sender_name, u.photo_url AS sender_photo_url "
     "FROM messages m JOIN users u ON u.id = m.sender_id LEFT JOIN messages q ON q.id=m.reply_id "
 )
 
@@ -115,7 +116,7 @@ def _load_chats(chat_id: int | None = None, only_with_messages: bool = True) -> 
         where += " AND c.id = %s"
         params.append(chat_id)
     if only_with_messages:
-        where += " AND m.id IS NOT NULL"  # chat kosong tidak ditampilkan (seperti WhatsApp)
+        where += " AND (m.id IS NOT NULL OR c.type = 'group')"  # grup baru tetap tampil sebelum pesan pertama
 
     rows = query_all(
         "SELECT c.id, c.type, c.title, c.created_at, "
@@ -253,6 +254,56 @@ def open_chat():
 
     chat = _load_chats(chat_id, only_with_messages=False)[0]
     return ok(chat, message, status)
+
+
+@bp.post("/chats/group")
+@require_firebase_user
+def create_group():
+    """Buat grup atomik dengan 2–49 kontak aktif (maksimal 50 anggota)."""
+    if g.user is None:
+        return _need_login_first()
+    body = request.get_json(silent=True)
+    if not isinstance(body, dict):
+        return error("Data grup tidak valid", 422)
+    title, ids = body.get("title"), body.get("user_ids")
+    if not isinstance(title, str) or not 1 <= len(title.strip()) <= 100:
+        return error("Nama grup harus 1–100 karakter", 422)
+    uid = g.user["id"]
+    if (not isinstance(ids, list) or not 2 <= len(ids) <= 49
+            or any(type(i) is not int or i <= 0 or i == uid for i in ids)
+            or len(set(ids)) != len(ids)):
+        return error("Pilih 2–49 kontak berbeda", 422)
+    db = get_db()
+    db.begin()
+    try:
+        active = query_all(
+            f"SELECT id FROM users WHERE is_active=1 AND id IN ({','.join(['%s']*len(ids))}) FOR UPDATE",
+            ids)
+        if len(active) != len(ids):
+            db.rollback()
+            return error("Salah satu kontak tidak tersedia", 404)
+        chat_id = execute("INSERT INTO conversations (type,title,created_by) VALUES ('group',%s,%s)",
+                          (title.strip(), uid))
+        with db.cursor() as cur:
+            cur.executemany(
+                "INSERT INTO conversation_members (conversation_id,user_id) VALUES (%s,%s)",
+                [(chat_id, member) for member in [uid, *ids]])
+        db.commit()
+    except Exception:
+        db.rollback()
+        raise
+    return ok(_load_chats(chat_id, only_with_messages=False)[0], "Grup dibuat", 201)
+
+
+@bp.get("/chats/<int:chat_id>/members")
+@require_firebase_user
+def chat_members(chat_id):
+    if not g.user or not _membership(chat_id):
+        return error("Chat tidak ditemukan", 404)
+    return ok(query_all(
+        "SELECT u.id, COALESCE(u.name,'Pengguna') AS name, u.photo_url "
+        "FROM conversation_members cm JOIN users u ON u.id=cm.user_id "
+        "WHERE cm.conversation_id=%s ORDER BY u.name,u.id", (chat_id,)))
 
 
 # ================================================================
@@ -404,6 +455,8 @@ def send_message(chat_id):
             "sender_id": g.user["id"],
             "sender_name": sender_name,
             "chat_title": chat["title"] or sender_name,
+            "chat_type": chat["type"],
+            "member_count": len(receivers) + 1,
         },
         title=title,
         body=text[:100],

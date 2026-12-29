@@ -42,18 +42,17 @@ class ChatAvatar extends StatelessWidget {
 
     final avatar = CircleAvatar(
       radius: radius,
-      backgroundColor: hasPhoto ? c.surfaceAlt : bg,
-      backgroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
-      child: hasPhoto
-          ? null
-          : Text(
-              initial,
-              style: TextStyle(
-                fontSize: radius * 0.78,
-                fontWeight: FontWeight.w800,
-                color: Colors.white,
-              ),
-            ),
+      backgroundColor: bg,
+      foregroundImage: hasPhoto ? NetworkImage(photoUrl!) : null,
+      onForegroundImageError: hasPhoto ? (_, _) {} : null,
+      child: Text(
+        initial,
+        style: TextStyle(
+          fontSize: radius * 0.78,
+          fontWeight: FontWeight.w800,
+          color: Colors.white,
+        ),
+      ),
     );
 
     if (!showOnlineDot) return avatar;
@@ -208,7 +207,11 @@ class MessageBubble extends StatelessWidget {
           SizedBox(
             width: 40,
             child: showHeader
-                ? ChatAvatar(name: name, photoUrl: authorPhoto, radius: 19)
+                ? ChatAvatar(
+                    name: name,
+                    photoUrl: authorPhoto ?? message.senderPhotoUrl,
+                    radius: 19,
+                  )
                 : null,
           ),
           const SizedBox(width: 10),

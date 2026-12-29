@@ -97,3 +97,10 @@ Restart API setelah kode dan migrasi diperbarui. Build untuk server sendiri dari
 - Ruang chat memeriksa pembaruan setiap 2 detik. Status mengetik berakhir setelah 5 detik tanpa pembaruan.
 
 Untuk tes integrasi, siapkan MySQL lokal sementara dengan ketiga skema di atas. Tes memakai akun root tanpa password melalui socket khusus, memalsukan pengiriman FCM, dan melakukan rollback saat koneksi ditutup. Jalankan `CHAT_TEST_SOCKET=/path/to/test.sock python -m unittest test_chat` dari direktori ini.
+
+### Grup chat (v1.3.0)
+
+- Pilih Grup baru di daftar kontak, isi nama dan pilih 2–49 kontak aktif. Grup tampil langsung walau belum ada pesan.
+- POST /api/me/chats/group menerima title dan user_ids. GET /api/me/chats/{id}/members hanya dapat diakses anggota.
+- Foto pengirim di payload pesan (sender_photo_url), push semua anggota lain, centang baca berdasarkan seluruh anggota.
+- Tidak perlu migrasi tambahan jika schema_chat.sql dan schema_chat_features.sql sudah diterapkan.

@@ -160,4 +160,32 @@ void main() {
     expect(second.top - first.bottom, greaterThanOrEqualTo(12));
     expect(next.top - second.bottom, greaterThanOrEqualTo(28));
   });
+  test('Foto pengirim dipertahankan saat parsing dan retry', () {
+    final m = ChatMessage.fromJson({
+      'id': 9,
+      'conversation_id': 3,
+      'sender_id': 2,
+      'sender_name': 'Saya',
+      'sender_photo_url': 'https://example.test/avatar.png',
+      'body': 'halo',
+      'is_mine': true,
+    });
+    expect(m.senderPhotoUrl, 'https://example.test/avatar.png');
+    expect(
+      m.copyWith(localStatus: MessageStatus.failed).senderPhotoUrl,
+      m.senderPhotoUrl,
+    );
+  });
+  test('Model grup memuat jenis dan jumlah anggota', () {
+    final group = Conversation.fromJson({
+      'id': 2,
+      'type': 'group',
+      'title': 'Kelas',
+      'member_count': 3,
+    });
+    expect(group.type, 'group');
+    expect(group.displayTitle, 'Kelas');
+    expect(group.memberCount, 3);
+    expect(group.peer, isNull);
+  });
 }

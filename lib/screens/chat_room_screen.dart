@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:record/record.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/services.dart' show HapticFeedback;
 import 'package:file_picker/file_picker.dart';
 import 'package:path_provider/path_provider.dart';
@@ -25,12 +26,16 @@ class ChatRoomScreen extends StatefulWidget {
   final int chatId;
   final String title;
   final ChatUser? peer;
+  final bool isGroup;
+  final int memberCount;
 
   const ChatRoomScreen({
     super.key,
     required this.chatId,
     required this.title,
     this.peer,
+    this.isGroup = false,
+    this.memberCount = 2,
   });
 
   @override
@@ -319,12 +324,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       if (type == 'chat') {
         _fetchNew();
       } else if (type == 'chat_read') {
-        final readId =
-            int.tryParse(msg.data['last_read_message_id']?.toString() ?? '') ??
-            0;
-        if (mounted && readId > _readUpTo) {
-          setState(() => _readUpTo = readId);
-        }
+        // In group chat the least-read member determines the receipt.
+        _fetchNew();
       }
     });
   }
@@ -523,6 +524,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       quote: _reply?.body,
       conversationId: widget.chatId,
       senderId: -1,
+      senderName: FirebaseAuth.instance.currentUser?.displayName,
+      senderPhotoUrl: FirebaseAuth.instance.currentUser?.photoURL,
       body: body,
       clientId: clientId,
       createdAt: DateTime.now(),
@@ -583,11 +586,56 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     await _deliverMessage(msg);
   }
 
+  void _showMembers() {
+    final future = ApiService.getChatMembers(widget.chatId);
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) => SafeArea(
+        child: FutureBuilder<List<ChatUser>>(
+          future: future,
+          builder: (context, snapshot) {
+            if (snapshot.hasError) {
+              return const Center(child: Text('Gagal memuat anggota'));
+            }
+            if (!snapshot.hasData) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            final members = snapshot.data!;
+            return ListView.builder(
+              itemCount: members.length + 1,
+              itemBuilder: (_, i) => i == 0
+                  ? Padding(
+                      padding: const EdgeInsets.all(16),
+                      child: Text(
+                        'Anggota grup · ${members.length}',
+                        style: const TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                    )
+                  : ListTile(
+                      leading: ChatAvatar(
+                        name: members[i - 1].displayName,
+                        photoUrl: members[i - 1].photoUrl,
+                      ),
+                      title: Text(members[i - 1].displayName),
+                    ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.dc;
     final statusText = _typing
         ? "sedang mengetik..."
+        : widget.isGroup
+        ? '${widget.memberCount} anggota'
         : widget.peer != null
         ? ChatFormat.lastSeen(
             widget.peer!.lastSeenAt,
@@ -605,6 +653,12 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           child: Divider(color: c.border, height: 1),
         ),
         actions: [
+          if (widget.isGroup)
+            IconButton(
+              tooltip: 'Anggota grup',
+              icon: const Icon(Icons.group_outlined),
+              onPressed: _showMembers,
+            ),
           IconButton(
             tooltip: 'Cari pesan',
             icon: const Icon(Icons.search),
@@ -617,13 +671,20 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         titleSpacing: 0,
         title: Row(
           children: [
-            ChatAvatar(
-              name: widget.title,
-              photoUrl: widget.peer?.photoUrl,
-              radius: 19,
-              showOnlineDot: widget.peer != null,
-              isOnline: widget.peer?.isOnline ?? false,
-            ),
+            if (widget.isGroup)
+              CircleAvatar(
+                radius: 19,
+                backgroundColor: c.accentSoft,
+                child: Icon(Icons.group, color: c.accent),
+              )
+            else
+              ChatAvatar(
+                name: widget.title,
+                photoUrl: widget.peer?.photoUrl,
+                radius: 19,
+                showOnlineDot: widget.peer != null,
+                isOnline: widget.peer?.isOnline ?? false,
+              ),
             const SizedBox(width: 10),
             Expanded(
               child: Column(
@@ -675,7 +736,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                 title: Text(
                   _reply!.isMine
                       ? 'Membalas diri sendiri'
-                      : 'Membalas ${widget.title}',
+                      : 'Membalas ${_reply!.senderName ?? widget.title}',
                 ),
                 subtitle: Text(
                   _reply!.body,
@@ -694,7 +755,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
               child: Align(
                 alignment: Alignment.centerLeft,
                 child: Text(
-                  '${widget.title} sedang mengetik…',
+                  widget.isGroup
+                      ? 'Seseorang sedang mengetik…'
+                      : '${widget.title} sedang mengetik…',
                   style: TextStyle(fontSize: 12, color: c.muted),
                 ),
               ),
@@ -780,7 +843,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
             msgIdx > 0 ? _messages[msgIdx - 1] : null,
           ),
           authorName: msg.senderName ?? (msg.isMine ? 'Kamu' : widget.title),
-          authorPhoto: msg.isMine ? null : widget.peer?.photoUrl,
+          authorPhoto:
+              msg.senderPhotoUrl ??
+              (msg.isMine
+                  ? FirebaseAuth.instance.currentUser?.photoURL
+                  : widget.peer?.photoUrl),
           onReactionTap: msg.deleted || msg.id == null
               ? null
               : () => _actions(msg),
@@ -871,7 +938,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                       maxLines: 4,
                       onSubmitted: (_) => _sendText(),
                       decoration: InputDecoration(
-                        hintText: 'Pesan @${widget.title}',
+                        hintText: widget.isGroup
+                            ? 'Pesan ${widget.title}'
+                            : 'Pesan @${widget.title}',
                         filled: true,
                         fillColor: c.surfaceAlt,
                         contentPadding: const EdgeInsets.symmetric(
