@@ -1,3 +1,5 @@
+import 'chat_attachment.dart';
+
 import 'package:flutter/material.dart';
 import 'package:login_firebase/models/chat.dart';
 import 'package:login_firebase/theme/app_theme.dart';
@@ -91,30 +93,30 @@ class StatusTick extends StatelessWidget {
     final c = context.dc;
     return switch (status) {
       MessageStatus.sending => Icon(
-          Icons.schedule_rounded,
-          size: size - 1,
-          color: c.faint,
-        ),
+        Icons.schedule_rounded,
+        size: size - 1,
+        color: c.faint,
+      ),
       MessageStatus.failed => Icon(
-          Icons.error_outline_rounded,
-          size: size,
-          color: c.danger,
-        ),
+        Icons.error_outline_rounded,
+        size: size,
+        color: c.danger,
+      ),
       MessageStatus.sent => Icon(
-          Icons.done_rounded,
-          size: size,
-          color: c.muted,
-        ),
+        Icons.done_rounded,
+        size: size,
+        color: c.muted,
+      ),
       MessageStatus.delivered => Icon(
-          Icons.done_all_rounded,
-          size: size,
-          color: c.muted,
-        ),
+        Icons.done_all_rounded,
+        size: size,
+        color: c.muted,
+      ),
       MessageStatus.read => Icon(
-          Icons.done_all_rounded,
-          size: size,
-          color: const Color(0xFF34B7F1),
-        ),
+        Icons.done_all_rounded,
+        size: size,
+        color: const Color(0xFF34B7F1),
+      ),
     };
   }
 }
@@ -173,16 +175,15 @@ class MessageBubble extends StatelessWidget {
         ? (context.isDark ? const Color(0xFF1F3B6E) : const Color(0xFFE7F0FF))
         : c.surface;
     final borderColor = isMine
-        ? (context.isDark
-            ? const Color(0xFF2D5599)
-            : const Color(0xFFBDD4FF))
+        ? (context.isDark ? const Color(0xFF2D5599) : const Color(0xFFBDD4FF))
         : c.border;
 
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 3),
       child: Row(
-        mainAxisAlignment:
-            isMine ? MainAxisAlignment.end : MainAxisAlignment.start,
+        mainAxisAlignment: isMine
+            ? MainAxisAlignment.end
+            : MainAxisAlignment.start,
         crossAxisAlignment: CrossAxisAlignment.end,
         children: [
           if (isMine && isFailed && onRetry != null) ...[
@@ -220,27 +221,50 @@ class MessageBubble extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.end,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Align(
-                      alignment: Alignment.centerLeft,
-                      child: Text(
-                        message.body,
-                        style: TextStyle(
-                          fontSize: 14.5,
-                          height: 1.35,
-                          color: c.ink,
+                    if (message.quote != null)
+                      Container(
+                        width: double.infinity,
+                        margin: const EdgeInsets.only(bottom: 6),
+                        padding: const EdgeInsets.all(8),
+                        decoration: BoxDecoration(
+                          color: c.accent.withValues(alpha: 0.09),
+                          border: Border(
+                            left: BorderSide(color: c.accent, width: 3),
+                          ),
+                        ),
+                        child: Text(
+                          message.quote!,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(color: c.muted, fontSize: 13),
                         ),
                       ),
-                    ),
+                    if (message.filename != null && message.id != null)
+                      ChatAttachment(message, key: ValueKey(message.id))
+                    else
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: Text(
+                          message.body,
+                          style: TextStyle(
+                            fontSize: 14.5,
+                            height: 1.35,
+                            color: message.deleted ? c.muted : c.ink,
+                            fontStyle: message.deleted
+                                ? FontStyle.italic
+                                : null,
+                          ),
+                        ),
+                      ),
+                    if (message.reactions.isNotEmpty)
+                      Text(message.reactions.join(' ')),
                     const SizedBox(height: 3),
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         Text(
-                          ChatFormat.time(message.createdAt),
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: c.muted,
-                          ),
+                          '${message.edited ? "diedit · " : ""}${ChatFormat.time(message.createdAt)}',
+                          style: TextStyle(fontSize: 11, color: c.muted),
                         ),
                         if (isMine && status != null) ...[
                           const SizedBox(width: 4),

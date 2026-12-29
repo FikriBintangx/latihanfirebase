@@ -89,7 +89,7 @@ class ApiService {
       );
     }
 
-    debugPrint('[API] $method $path → ${response.statusCode}');
+    debugPrint('[API] $method ${url.path} → ${response.statusCode}');
 
     Map<String, dynamic> json;
     try {
@@ -102,7 +102,8 @@ class ApiService {
     }
 
     if (json['success'] != true) {
-      final errors = (json['errors'] as Map?)?.map(
+      final errors =
+          (json['errors'] as Map?)?.map(
             (key, value) => MapEntry(key.toString(), value.toString()),
           ) ??
           {};
@@ -139,22 +140,30 @@ class ApiService {
     int? angkatan,
     String? phone,
   }) async {
-    final json = await _send('PUT', '/me', body: {
-      'name': name,
-      'nim': nim,
-      'prodi': prodi,
-      'angkatan': angkatan,
-      'phone': phone,
-    });
+    final json = await _send(
+      'PUT',
+      '/me',
+      body: {
+        'name': name,
+        'nim': nim,
+        'prodi': prodi,
+        'angkatan': angkatan,
+        'phone': phone,
+      },
+    );
     return UserProfile.fromJson(json['data'] as Map<String, dynamic>);
   }
 
   /// POST /api/me/devices — daftarkan FCM token HP ini.
   static Future<void> registerDevice(String fcmToken) async {
-    await _send('POST', '/me/devices', body: {
-      'fcm_token': fcmToken,
-      'platform': defaultTargetPlatform.name, // "android" / "iOS"
-    });
+    await _send(
+      'POST',
+      '/me/devices',
+      body: {
+        'fcm_token': fcmToken,
+        'platform': defaultTargetPlatform.name, // "android" / "iOS"
+      },
+    );
   }
 
   /// DELETE /api/me/devices/{token} — dipanggil saat logout.
@@ -163,13 +172,18 @@ class ApiService {
   }
 
   /// GET /api/me/notifications — kotak masuk.
-  static Future<NotificationPage> getNotifications({bool unreadOnly = false}) async {
+  static Future<NotificationPage> getNotifications({
+    bool unreadOnly = false,
+  }) async {
     final query = unreadOnly ? '?unread=1' : '';
     final json = await _send('GET', '/me/notifications$query');
     final list = (json['data'] as List)
         .map((item) => AppNotification.fromJson(item as Map<String, dynamic>))
         .toList();
-    return NotificationPage(items: list, unreadCount: json['unread_count'] as int);
+    return NotificationPage(
+      items: list,
+      unreadCount: json['unread_count'] as int,
+    );
   }
 
   /// PATCH /api/me/notifications/{id}/read
@@ -220,15 +234,24 @@ class ApiService {
     int? afterId,
     int? beforeId,
     int? limit,
+    String? since,
+    String? search,
   }) async {
     final params = <String>[
       if (afterId != null) 'after_id=$afterId',
       if (beforeId != null) 'before_id=$beforeId',
+      if (since != null) 'since=${Uri.encodeQueryComponent(since)}',
+      if (search != null) 'search=${Uri.encodeQueryComponent(search)}',
       if (limit != null) 'limit=$limit',
     ];
     final query = params.isEmpty ? '' : '?${params.join('&')}';
     final json = await _send('GET', '/me/chats/$chatId/messages$query');
     return MessagePage(
+      typing: json['typing'] == true,
+      cursor: json['cursor_time'],
+      changes: (json['changes'] as List? ?? [])
+          .map((e) => ChatMessage.fromJson(e))
+          .toList(),
       messages: (json['data'] as List)
           .map((item) => ChatMessage.fromJson(item as Map<String, dynamic>))
           .toList(),
@@ -243,11 +266,22 @@ class ApiService {
     int chatId,
     String body, {
     required String clientId,
+    int? replyId,
+    String? filename,
+    Uint8List? bytes,
   }) async {
     final json = await _send(
       'POST',
       '/me/chats/$chatId/messages',
-      body: {'body': body, 'client_id': clientId},
+      body: {
+        'body': body,
+        'client_id': clientId,
+        'reply_id': replyId,
+        if (bytes != null) ...{
+          'filename': filename,
+          'content': base64Encode(bytes),
+        },
+      },
     );
     return ChatMessage.fromJson(json['data'] as Map<String, dynamic>);
   }
@@ -259,5 +293,34 @@ class ApiService {
       '/me/chats/$chatId/read',
       body: lastMessageId == null ? null : {'last_message_id': lastMessageId},
     );
+  }
+
+  static Future<void> typing(int id, bool active) async {
+    await _send('POST', '/me/chats/$id/typing', body: {'active': active});
+  }
+
+  static Future<ChatMessage> change(
+    ChatMessage m,
+    Map<String, dynamic>? data,
+  ) async {
+    final result = await _send(
+      data == null ? 'DELETE' : 'PATCH',
+      '/me/chats/${m.conversationId}/messages/${m.id}',
+      body: data,
+    );
+    return ChatMessage.fromJson(result['data']);
+  }
+
+  static Future<Uint8List> download(ChatMessage m) async {
+    final response = await http
+        .get(
+          Uri.parse(
+            '${ApiConfig.baseUrl}/me/chats/${m.conversationId}/messages/${m.id}/file',
+          ),
+          headers: await _headers(),
+        )
+        .timeout(const Duration(seconds: 60));
+    if (response.statusCode != 200) throw ApiException('Gagal mengambil file');
+    return response.bodyBytes;
   }
 }

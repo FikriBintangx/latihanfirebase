@@ -1,3 +1,13 @@
+import 'dart:io';
+import 'dart:typed_data';
+
+import 'package:record/record.dart';
+import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:file_picker/file_picker.dart';
+import 'package:path_provider/path_provider.dart';
+
+import 'chat_search.dart';
+
 import 'dart:async';
 
 import 'package:flutter/cupertino.dart';
@@ -28,6 +38,245 @@ class ChatRoomScreen extends StatefulWidget {
 }
 
 class _ChatRoomScreenState extends State<ChatRoomScreen> {
+  final _focus = FocusNode();
+  final _recorder = AudioRecorder();
+  final _uploads = <String, Uint8List>{};
+  ChatMessage? _reply;
+  bool _recording = false, _busy = false, _typing = false, _polling = false;
+  Timer? _recordLimit;
+  String? _cursor;
+  DateTime? _lastTyping;
+
+  void _notice(Object error) {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            error is ApiException
+                ? error.message
+                : 'Gagal memproses pesan. Coba lagi.',
+          ),
+        ),
+      );
+    }
+  }
+
+  void _typingChanged(String value) {
+    final now = DateTime.now();
+    final active = value.trim().isNotEmpty;
+    if (_lastTyping == null && !active) return;
+    if (active &&
+        _lastTyping != null &&
+        now.difference(_lastTyping!).inSeconds < 2) {
+      return;
+    }
+    _lastTyping = active ? now : null;
+    ApiService.typing(widget.chatId, active).catchError((Object _) {});
+  }
+
+  void _startReply(ChatMessage m) {
+    setState(() => _reply = m);
+    _focus.requestFocus();
+  }
+
+  Future<void> _actions(ChatMessage m) async {
+    final action = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (ctx) {
+        void choose(String choice) => Navigator.pop(ctx, choice);
+        return SafeArea(
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Wrap(
+                  children: [
+                    for (final e in ['❤️', '😂', '👍', '😭'])
+                      TextButton(
+                        style: TextButton.styleFrom(
+                          backgroundColor: e == m.myReaction
+                              ? ctx.dc.surfaceAlt
+                              : null,
+                        ),
+                        onPressed: () => choose(e),
+                        child: Text(e, style: const TextStyle(fontSize: 26)),
+                      ),
+                  ],
+                ),
+                ListTile(
+                  leading: const Icon(Icons.reply),
+                  title: const Text('Balas'),
+                  onTap: () => choose('reply'),
+                ),
+                if (m.isMine && m.filename == null)
+                  ListTile(
+                    leading: const Icon(Icons.edit_outlined),
+                    title: const Text('Edit pesan'),
+                    onTap: () => choose('edit'),
+                  ),
+                if (m.isMine)
+                  ListTile(
+                    leading: Icon(Icons.delete_outline, color: ctx.dc.danger),
+                    title: const Text('Hapus untuk semua'),
+                    onTap: () => choose('delete'),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+    if (!mounted || action == null) return;
+    if (action == 'reply') {
+      _startReply(m);
+      return;
+    }
+    Map<String, dynamic>? data;
+    if (action == 'delete') {
+      final yes = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Hapus untuk semua?'),
+          content: Text(m.body, maxLines: 3, overflow: TextOverflow.ellipsis),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(ctx, true),
+              child: const Text('Hapus'),
+            ),
+          ],
+        ),
+      );
+      if (yes != true) return;
+    } else if (action == 'edit') {
+      var value = m.body;
+      final body = await showDialog<String>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: const Text('Edit pesan'),
+          content: TextFormField(
+            initialValue: m.body,
+            autofocus: true,
+            maxLines: 4,
+            maxLength: 2000,
+            onChanged: (v) => value = v,
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Batal'),
+            ),
+            FilledButton(
+              onPressed: () {
+                if (value.trim().isNotEmpty) Navigator.pop(ctx, value.trim());
+              },
+              child: const Text('Simpan'),
+            ),
+          ],
+        ),
+      );
+      if (body == null || body == m.body) return;
+      data = {'body': body};
+    } else {
+      data = {'reaction': action == m.myReaction ? null : action};
+    }
+    try {
+      final updated = await ApiService.change(m, data);
+      if (mounted) setState(() => _replace(updated));
+      _fetchNew();
+    } catch (e) {
+      _notice(e);
+    }
+  }
+
+  void _replace(ChatMessage m) {
+    final i = _messages.indexWhere((item) => item.id == m.id);
+    if (i >= 0) _messages[i] = m;
+    if (_reply?.id == m.id) _reply = m.deleted ? null : m;
+  }
+
+  Future<void> _pick() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final files = await FilePicker.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: [
+          'jpg',
+          'jpeg',
+          'png',
+          'webp',
+          'pdf',
+          'doc',
+          'docx',
+          'xls',
+          'xlsx',
+          'ppt',
+          'pptx',
+          'txt',
+        ],
+      );
+      if (files.isEmpty || !mounted) return;
+      final f = files.first;
+      if ((await f.length() ?? 0) > 5 * 1024 * 1024) {
+        throw ApiException('Ukuran maksimal 5 MB');
+      }
+      final name = f.name.replaceAll(RegExp(r'[^a-zA-Z0-9 .()-]'), '_');
+      final bytes = await f.readAsBytes();
+      if (mounted) await _sendText(filename: name, bytes: bytes);
+    } catch (e) {
+      _notice(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _voice({bool cancel = false}) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      if (!_recording) {
+        if (!await _recorder.hasPermission()) {
+          throw ApiException('Izinkan akses mikrofon untuk merekam.');
+        }
+        final dir = await getTemporaryDirectory();
+        if (!mounted) return;
+        await _recorder.start(
+          const RecordConfig(encoder: AudioEncoder.aacLc, bitRate: 64000),
+          path:
+              '${dir.path}/voice-${DateTime.now().microsecondsSinceEpoch}.m4a',
+        );
+        if (!mounted) return;
+        _recording = true;
+        _recordLimit = Timer(
+          const Duration(minutes: 5),
+          () => _voice(cancel: true),
+        );
+      } else {
+        _recordLimit?.cancel();
+        _recording = false;
+        if (cancel) {
+          await _recorder.cancel();
+          return;
+        }
+        final path = await _recorder.stop();
+        if (path == null) throw ApiException('Rekaman tidak tersedia');
+        final file = File(path);
+        final bytes = await file.readAsBytes();
+        await file.delete();
+        if (mounted) await _sendText(filename: 'Pesan suara.m4a', bytes: bytes);
+      }
+    } catch (e) {
+      _notice(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   final _textCtrl = TextEditingController();
   final _scrollCtrl = ScrollController();
 
@@ -50,8 +299,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _scrollCtrl.addListener(_onScroll);
     _loadInitial();
 
-    // Cadangan real-time: polling setiap 5 detik
-    _pollTimer = Timer.periodic(const Duration(seconds: 5), (_) => _fetchNew());
+    // Cadangan real-time: polling setiap 2 detik
+    _pollTimer = Timer.periodic(const Duration(seconds: 2), (_) => _fetchNew());
 
     // Push FCM foreground: langsung ambil pesan baru / perbarui centang biru
     _msgSub = NotificationService.onForegroundMessage.listen((msg) {
@@ -64,7 +313,7 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       } else if (type == 'chat_read') {
         final readId =
             int.tryParse(msg.data['last_read_message_id']?.toString() ?? '') ??
-                0;
+            0;
         if (mounted && readId > _readUpTo) {
           setState(() => _readUpTo = readId);
         }
@@ -79,6 +328,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
     _pollTimer?.cancel();
     _msgSub?.cancel();
+    _typingChanged('');
+    _focus.dispose();
+    _recordLimit?.cancel();
+    _recorder.dispose();
     _scrollCtrl.dispose();
     _textCtrl.dispose();
     super.dispose();
@@ -107,6 +360,8 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       final page = await ApiService.getMessages(widget.chatId);
       if (!mounted) return;
       setState(() {
+        _cursor = page.cursor;
+        _typing = page.typing;
         _messages
           ..clear()
           ..addAll(page.messages);
@@ -126,12 +381,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _fetchNew() async {
-    if (_loading) return;
+    if (_loading || _polling || !mounted || _error != null) return;
+    _polling = true;
     try {
       final afterId = _lastServerId ?? 0;
-      final page = await ApiService.getMessages(widget.chatId, afterId: afterId);
+      final page = await ApiService.getMessages(
+        widget.chatId,
+        afterId: afterId,
+        since: _cursor,
+      );
       if (!mounted) return;
-      bool changed = false;
+      bool changed = _typing != page.typing || page.changes.isNotEmpty;
+      _typing = page.typing;
+      _cursor = page.cursor;
+      for (final m in page.changes) {
+        _replace(m);
+      }
       if (page.deliveredUpTo > _deliveredUpTo || page.readUpTo > _readUpTo) {
         _deliveredUpTo = page.deliveredUpTo;
         _readUpTo = page.readUpTo;
@@ -139,13 +404,14 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       }
       if (page.messages.isNotEmpty) {
         final existingIds = _messages.map((m) => m.id).whereType<int>().toSet();
-        final existingClients =
-            _messages.map((m) => m.clientId).whereType<String>().toSet();
+        final existingClients = _messages
+            .map((m) => m.clientId)
+            .whereType<String>()
+            .toSet();
         for (final msg in page.messages) {
           if (msg.id != null && existingIds.contains(msg.id)) continue;
           if (msg.clientId != null && existingClients.contains(msg.clientId)) {
-            final idx =
-                _messages.indexWhere((m) => m.clientId == msg.clientId);
+            final idx = _messages.indexWhere((m) => m.clientId == msg.clientId);
             if (idx != -1) _messages[idx] = msg;
           } else {
             _messages.add(msg);
@@ -156,8 +422,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       }
       if (changed) setState(() {});
     } catch (e) {
-      // Polling gagal → diam-diam, dicoba lagi 5 detik kemudian
+      // Polling gagal → diam-diam, dicoba lagi 2 detik kemudian
       debugPrint('[CHAT] Polling error: $e');
+      if (mounted && _typing) setState(() => _typing = false);
+    } finally {
+      _polling = false;
     }
   }
 
@@ -167,8 +436,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     if (beforeId == null) return;
     setState(() => _loadingOlder = true);
     try {
-      final page =
-          await ApiService.getMessages(widget.chatId, beforeId: beforeId);
+      final page = await ApiService.getMessages(
+        widget.chatId,
+        beforeId: beforeId,
+      );
       if (!mounted) return;
       setState(() {
         _messages.insertAll(0, page.messages);
@@ -200,14 +471,30 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     }
   }
 
-  Future<void> _sendText() async {
-    final body = _textCtrl.text.trim();
+  Future<void> _sendText({String? filename, Uint8List? bytes}) async {
+    if (_loading || _error != null) return;
+    final body = filename ?? _textCtrl.text.trim();
+    if (bytes != null &&
+        (bytes.isEmpty || bytes.length > 5 * 1024 * 1024 || body.length > 165)) {
+      throw ApiException('Maksimal 5 MB, nama file hingga 165 karakter.');
+    }
+    if (body.runes.length > 2000) {
+      _notice(ApiException('Maksimal 2000 karakter'));
+      return;
+    }
     if (body.isEmpty) return;
-    _textCtrl.clear();
+    if (filename == null) {
+      _textCtrl.clear();
+      _typingChanged('');
+    }
 
     final clientId =
         '${DateTime.now().millisecondsSinceEpoch}-${++_localCounter}';
+    if (bytes != null) _uploads[clientId] = bytes;
     final temp = ChatMessage(
+      filename: filename,
+      replyId: _reply?.id,
+      quote: _reply?.body,
       conversationId: widget.chatId,
       senderId: -1,
       body: body,
@@ -217,7 +504,11 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       localStatus: MessageStatus.sending,
     );
 
-    setState(() => _messages.add(temp));
+    setState(() {
+      _messages.add(temp);
+      _reply = null;
+    });
+    if (_scrollCtrl.hasClients) _scrollCtrl.jumpTo(0);
     await _deliverMessage(temp);
   }
 
@@ -227,17 +518,22 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         widget.chatId,
         temp.body,
         clientId: temp.clientId!,
+        replyId: temp.replyId,
+        filename: temp.filename,
+        bytes: _uploads[temp.clientId],
       );
       if (!mounted) return;
       setState(() {
         final idx = _messages.indexWhere((m) => m.clientId == temp.clientId);
-        if (idx != -1) _messages[idx] = sent;
+        _uploads.remove(temp.clientId);
+        if (idx != -1 && _messages[idx].id == null) _messages[idx] = sent;
       });
     } catch (e) {
       if (!mounted) return;
       setState(() {
         final idx = _messages.indexWhere((m) => m.clientId == temp.clientId);
-        if (idx != -1) {
+        if (idx != -1 && _messages[idx].id == null) {
+          _notice(e);
           _messages[idx] = temp.copyWith(localStatus: MessageStatus.failed);
         }
       });
@@ -257,7 +553,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   @override
   Widget build(BuildContext context) {
     final c = context.dc;
-    final statusText = widget.peer != null
+    final statusText = _typing
+        ? "sedang mengetik..."
+        : widget.peer != null
         ? ChatFormat.lastSeen(
             widget.peer!.lastSeenAt,
             isOnline: widget.peer!.isOnline,
@@ -266,6 +564,16 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
 
     return Scaffold(
       appBar: AppBar(
+        actions: [
+          IconButton(
+            tooltip: 'Cari pesan',
+            icon: const Icon(Icons.search),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(builder: (_) => ChatSearch(widget.chatId)),
+            ),
+          ),
+        ],
         titleSpacing: 0,
         title: Row(
           children: [
@@ -308,10 +616,26 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
       ),
       body: Column(
         children: [
-          Expanded(
-            child: _buildBody(),
-          ),
-          _buildInputBar(),
+          Expanded(child: _buildBody()),
+          if (_reply != null)
+            ListTile(
+              leading: Icon(Icons.reply, color: c.accent),
+              title: Text(
+                _reply!.isMine
+                    ? 'Membalas diri sendiri'
+                    : 'Membalas ${widget.title}',
+              ),
+              subtitle: Text(
+                _reply!.body,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+              ),
+              trailing: IconButton(
+                icon: const Icon(Icons.close),
+                onPressed: () => setState(() => _reply = null),
+              ),
+            ),
+          if (!_loading && _error == null) _buildInputBar(),
         ],
       ),
     );
@@ -375,28 +699,51 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         // Index 0 = pesan terbaru (karena reverse: true)
         final msgIdx = _messages.length - 1 - index;
         final msg = _messages[msgIdx];
-        final showDate = msgIdx == 0 ||
+        final showDate =
+            msgIdx == 0 ||
             !ChatFormat.isSameDay(
               _messages[msgIdx - 1].createdAt,
               msg.createdAt,
             );
         final status = msg.isMine
-            ? msg.statusWith(
-                deliveredUpTo: _deliveredUpTo,
-                readUpTo: _readUpTo,
-              )
+            ? msg.statusWith(deliveredUpTo: _deliveredUpTo, readUpTo: _readUpTo)
             : null;
 
+        final bubble = MessageBubble(
+          message: msg,
+          status: status,
+          onRetry: status == MessageStatus.failed
+              ? () => _retryMessage(msg)
+              : null,
+        );
         return Column(
+          key: ValueKey(msg.id ?? msg.clientId),
           children: [
             if (showDate) DateChip(date: msg.createdAt),
-            MessageBubble(
-              message: msg,
-              status: status,
-              onRetry: status == MessageStatus.failed
-                  ? () => _retryMessage(msg)
-                  : null,
-            ),
+            if (msg.deleted || msg.id == null)
+              bubble
+            else
+              Dismissible(
+                key: ValueKey(msg.id),
+                direction: DismissDirection.startToEnd,
+                dismissThresholds: const {DismissDirection.startToEnd: 0.18},
+                background: const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Padding(
+                    padding: EdgeInsets.all(16),
+                    child: Icon(Icons.reply),
+                  ),
+                ),
+                confirmDismiss: (_) async {
+                  HapticFeedback.selectionClick();
+                  _startReply(msg);
+                  return false;
+                },
+                child: GestureDetector(
+                  onLongPress: () => _actions(msg),
+                  child: bubble,
+                ),
+              ),
           ],
         );
       },
@@ -413,47 +760,74 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
           color: c.surface,
           border: Border(top: BorderSide(color: c.border)),
         ),
-        child: Row(
-          children: [
-            Expanded(
-              child: TextField(
-                controller: _textCtrl,
-                textCapitalization: TextCapitalization.sentences,
-                minLines: 1,
-                maxLines: 4,
-                onSubmitted: (_) => _sendText(),
-                decoration: InputDecoration(
-                  hintText: 'Ketik pesan...',
-                  filled: true,
-                  fillColor: c.surfaceAlt,
-                  contentPadding: const EdgeInsets.symmetric(
-                    horizontal: 16,
-                    vertical: 10,
+        child: _recording
+            ? Row(
+                children: [
+                  IconButton(
+                    onPressed: _busy ? null : () => _voice(cancel: true),
+                    icon: Icon(Icons.delete_outline, color: c.danger),
+                    tooltip: 'Batalkan',
                   ),
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(24),
-                    borderSide: BorderSide.none,
+                  const Expanded(child: Text('Merekam • maks. 5 menit')),
+                  IconButton(
+                    onPressed: _busy ? null : () => _voice(),
+                    icon: Icon(Icons.send, color: c.accent),
+                    tooltip: 'Kirim rekaman',
                   ),
-                ),
+                ],
+              )
+            : Row(
+                children: [
+                  IconButton(
+                    onPressed: _busy ? null : _pick,
+                    tooltip: 'Foto atau dokumen',
+                    icon: const Icon(Icons.attach_file),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      focusNode: _focus,
+                      onChanged: _typingChanged,
+                      controller: _textCtrl,
+                      textCapitalization: TextCapitalization.sentences,
+                      minLines: 1,
+                      maxLines: 4,
+                      onSubmitted: (_) => _sendText(),
+                      decoration: InputDecoration(
+                        hintText: 'Ketik pesan...',
+                        filled: true,
+                        fillColor: c.surfaceAlt,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 16,
+                          vertical: 10,
+                        ),
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(24),
+                          borderSide: BorderSide.none,
+                        ),
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: _busy ? null : () => _voice(),
+                    tooltip: 'Rekam pesan suara',
+                    icon: const Icon(Icons.mic_none),
+                  ),
+                  SizedBox(
+                    width: 44,
+                    height: 44,
+                    child: IconButton(
+                      onPressed: _sendText,
+                      style: IconButton.styleFrom(
+                        backgroundColor: c.accent,
+                        foregroundColor: Colors.white,
+                        shape: const CircleBorder(),
+                      ),
+                      icon: const Icon(Icons.send_rounded, size: 20),
+                      tooltip: 'Kirim',
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(width: 8),
-            SizedBox(
-              width: 44,
-              height: 44,
-              child: IconButton(
-                onPressed: _sendText,
-                style: IconButton.styleFrom(
-                  backgroundColor: c.accent,
-                  foregroundColor: Colors.white,
-                  shape: const CircleBorder(),
-                ),
-                icon: const Icon(Icons.send_rounded, size: 20),
-                tooltip: 'Kirim',
-              ),
-            ),
-          ],
-        ),
       ),
     );
   }
