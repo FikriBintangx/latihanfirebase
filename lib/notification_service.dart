@@ -9,6 +9,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/firebase_options.dart';
 import 'package:login_firebase/notification_detail_screen.dart';
+import 'package:login_firebase/screens/chat_room_screen.dart';
 
 /// Kunci global Navigator, supaya kita bisa pindah halaman
 /// dari luar widget (misalnya saat notifikasi di-klik).
@@ -46,6 +47,9 @@ class NotificationService {
       isSubscribedKelas.value = true;
     }
   }
+
+  /// [Materi 10] ID ruang chat yang sedang dibuka agar tidak memunculkan pop-up.
+  static int? activeChatId;
 
   /// [Materi 9] Siaran "ada pesan baru masuk saat aplikasi dibuka".
   /// Dashboard mendengarkan stream ini untuk memperbarui badge kotak masuk.
@@ -158,6 +162,12 @@ class NotificationService {
   static Future<void> _showForegroundNotification(RemoteMessage message) async {
     debugPrint('[FCM] Pesan FOREGROUND: ${message.notification?.title}');
     _foregroundController.add(message); // [Materi 9]
+    final data = message.data;
+    if (data['type'] == 'chat_read') return;
+    if (data['type'] == 'chat') {
+      final cid = int.tryParse(data['chat_id']?.toString() ?? '');
+      if (cid != null && cid == activeChatId) return;
+    }
     final notification = message.notification;
     if (notification == null) return;
 
@@ -188,9 +198,23 @@ class NotificationService {
     };
   }
 
-  /// Buka halaman detail notifikasi.
+  /// Buka halaman detail notifikasi atau ruang chat ([Materi 10]).
   static void _openDetail(Map<String, dynamic> data) {
     void push() {
+      if (data['type'] == 'chat') {
+        final chatId = int.tryParse(data['chat_id']?.toString() ?? '');
+        if (chatId != null) {
+          final title = data['chat_title']?.toString() ??
+              data['sender_name']?.toString() ??
+              'Chat';
+          navigatorKey.currentState?.push(
+            MaterialPageRoute(
+              builder: (_) => ChatRoomScreen(chatId: chatId, title: title),
+            ),
+          );
+          return;
+        }
+      }
       navigatorKey.currentState?.push(
         MaterialPageRoute(
           builder: (_) => NotificationDetailScreen(data: data),

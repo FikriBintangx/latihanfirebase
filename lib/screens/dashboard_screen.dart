@@ -8,6 +8,7 @@ import 'package:login_firebase/api/api_service.dart';
 import 'package:login_firebase/fcm_token_card.dart';
 import 'package:login_firebase/models/user_profile.dart';
 import 'package:login_firebase/notification_service.dart';
+import 'package:login_firebase/screens/chat_list_screen.dart';
 import 'package:login_firebase/screens/inbox_screen.dart';
 import 'package:login_firebase/screens/profile_screen.dart';
 import 'package:login_firebase/theme/app_theme.dart';
@@ -25,14 +26,21 @@ class DashboardScreen extends StatefulWidget {
 class _DashboardScreenState extends State<DashboardScreen> {
   late Future<UserProfile> _profileFuture;
   int _unread = 0;
+  int _unreadChats = 0;
   StreamSubscription? _messageSub;
 
   @override
   void initState() {
     super.initState();
     _profileFuture = _syncWithBackend();
-    _messageSub =
-        NotificationService.onForegroundMessage.listen((_) => _loadUnread());
+    _messageSub = NotificationService.onForegroundMessage.listen((msg) {
+      final type = msg.data['type'];
+      if (type == 'chat' || type == 'chat_read') {
+        _loadUnreadChats();
+      } else {
+        _loadUnread();
+      }
+    });
   }
 
   @override
@@ -46,6 +54,7 @@ class _DashboardScreenState extends State<DashboardScreen> {
     // Daftarkan device & muat badge di background agar Dashboard langsung tampil
     _registerDeviceInBackground();
     _loadUnread();
+    _loadUnreadChats();
     return profile;
   }
 
@@ -68,6 +77,23 @@ class _DashboardScreenState extends State<DashboardScreen> {
     } on ApiException catch (e) {
       debugPrint('[API] Gagal memuat jumlah belum dibaca: $e');
     }
+  }
+
+  Future<void> _loadUnreadChats() async {
+    try {
+      final list = await ApiService.getChats();
+      if (mounted) setState(() => _unreadChats = list.totalUnread);
+    } on ApiException catch (e) {
+      debugPrint('[API] Gagal memuat jumlah chat belum dibaca: $e');
+    }
+  }
+
+  Future<void> _openChat() async {
+    await Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => const ChatListScreen()),
+    );
+    _loadUnreadChats();
   }
 
   void _retry() {
@@ -114,6 +140,20 @@ class _DashboardScreenState extends State<DashboardScreen> {
         title: const Text('Dashboard'),
         actions: [
           const ThemeToggleButton(),
+          IconButton(
+            tooltip: 'Chat',
+            onPressed: _openChat,
+            icon: Badge(
+              isLabelVisible: _unreadChats > 0,
+              backgroundColor: c.danger,
+              label: Text(
+                '$_unreadChats',
+                style:
+                    const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+              ),
+              child: Icon(Icons.chat_rounded, color: c.muted),
+            ),
+          ),
           IconButton(
             tooltip: 'Kotak Masuk',
             onPressed: _openInbox,
@@ -367,6 +407,74 @@ class _DashboardScreenState extends State<DashboardScreen> {
 
         const SizedBox(height: 20),
         const SectionLabel('Pesan'),
+
+        // ── Chat ──
+        DCard(
+          onTap: _openChat,
+          padding: const EdgeInsets.all(14),
+          child: Row(
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: _unreadChats > 0 ? c.accent : c.surfaceAlt,
+                  borderRadius: BorderRadius.circular(18),
+                ),
+                child: Icon(
+                  Icons.chat_rounded,
+                  color: _unreadChats > 0 ? Colors.white : c.muted,
+                  size: 22,
+                ),
+              ),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Chat',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: c.ink,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      _unreadChats > 0
+                          ? '$_unreadChats pesan belum dibaca'
+                          : 'Kirim pesan ke mahasiswa & dosen',
+                      style: TextStyle(fontSize: 13, color: c.muted),
+                    ),
+                  ],
+                ),
+              ),
+              if (_unreadChats > 0)
+                Container(
+                  constraints: const BoxConstraints(minWidth: 22),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
+                  margin: const EdgeInsets.only(right: 6),
+                  decoration: BoxDecoration(
+                    color: c.danger,
+                    borderRadius: BorderRadius.circular(999),
+                  ),
+                  child: Text(
+                    '$_unreadChats',
+                    textAlign: TextAlign.center,
+                    style: const TextStyle(
+                      color: Colors.white,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              Icon(Icons.chevron_right_rounded, color: c.faint),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
 
         // ── Kotak masuk ──
         DCard(

@@ -6,6 +6,7 @@ import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import 'package:login_firebase/api/api_config.dart';
 import 'package:login_firebase/models/app_notification.dart';
+import 'package:login_firebase/models/chat.dart';
 import 'package:login_firebase/models/user_profile.dart';
 
 /// Error dari API, berisi pesan yang siap ditampilkan ke user.
@@ -179,5 +180,84 @@ class ApiService {
   /// PATCH /api/me/notifications/read-all
   static Future<void> markAllAsRead() async {
     await _send('PATCH', '/me/notifications/read-all');
+  }
+
+  // ================================================================
+  //  BAGIAN 3 — Chat ([Materi 10])
+  // ================================================================
+
+  /// GET /api/me/contacts?search= — daftar user yang bisa diajak chat.
+  static Future<List<ChatUser>> getContacts({String search = ''}) async {
+    final q = search.trim();
+    final query = q.isEmpty ? '' : '?search=${Uri.encodeQueryComponent(q)}';
+    final json = await _send('GET', '/me/contacts$query');
+    return (json['data'] as List)
+        .map((item) => ChatUser.fromJson(item as Map<String, dynamic>))
+        .toList();
+  }
+
+  /// GET /api/me/chats — daftar percakapan + total belum dibaca.
+  static Future<ChatList> getChats() async {
+    final json = await _send('GET', '/me/chats');
+    final chats = (json['data'] as List)
+        .map((item) => Conversation.fromJson(item as Map<String, dynamic>))
+        .toList();
+    return ChatList(
+      chats: chats,
+      totalUnread: (json['total_unread'] as num?)?.toInt() ?? 0,
+    );
+  }
+
+  /// POST /api/me/chats — buka atau buat chat private dengan user lain.
+  static Future<Conversation> openChat(int userId) async {
+    final json = await _send('POST', '/me/chats', body: {'user_id': userId});
+    return Conversation.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  /// GET /api/me/chats/{id}/messages — ambil pesan (polling / pesan lama).
+  static Future<MessagePage> getMessages(
+    int chatId, {
+    int? afterId,
+    int? beforeId,
+    int? limit,
+  }) async {
+    final params = <String>[
+      if (afterId != null) 'after_id=$afterId',
+      if (beforeId != null) 'before_id=$beforeId',
+      if (limit != null) 'limit=$limit',
+    ];
+    final query = params.isEmpty ? '' : '?${params.join('&')}';
+    final json = await _send('GET', '/me/chats/$chatId/messages$query');
+    return MessagePage(
+      messages: (json['data'] as List)
+          .map((item) => ChatMessage.fromJson(item as Map<String, dynamic>))
+          .toList(),
+      deliveredUpTo: (json['delivered_up_to'] as num?)?.toInt() ?? 0,
+      readUpTo: (json['read_up_to'] as num?)?.toInt() ?? 0,
+      hasMore: json['has_more'] as bool? ?? false,
+    );
+  }
+
+  /// POST /api/me/chats/{id}/messages — kirim pesan (idempoten via client_id).
+  static Future<ChatMessage> sendMessage(
+    int chatId,
+    String body, {
+    required String clientId,
+  }) async {
+    final json = await _send(
+      'POST',
+      '/me/chats/$chatId/messages',
+      body: {'body': body, 'client_id': clientId},
+    );
+    return ChatMessage.fromJson(json['data'] as Map<String, dynamic>);
+  }
+
+  /// PATCH /api/me/chats/{id}/read — tandai semua pesan sudah dibaca.
+  static Future<void> markChatRead(int chatId, {int? lastMessageId}) async {
+    await _send(
+      'PATCH',
+      '/me/chats/$chatId/read',
+      body: lastMessageId == null ? null : {'last_message_id': lastMessageId},
+    );
   }
 }
