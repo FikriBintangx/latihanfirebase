@@ -111,3 +111,7 @@ Untuk tes integrasi, siapkan MySQL lokal sementara dengan ketiga skema di atas. 
 - Status dan waktu terakhir aktif diberikan oleh API kontak, daftar percakapan, dan polling ruang pesan. Status presence disimpan sementara dalam proses Flask dan akan terisi lagi setelah restart. APK v1.4.0 juga dapat memperbarui lease pendek melalui polling panggilan foreground.
 - Tombol + ruang chat menawarkan kamera, galeri dan dokumen. Kamera/galeri menampilkan preview sebelum pengguna menekan Kirim; format foto JPG, PNG, WebP, maksimal 5 MiB.
 - Tidak ada migrasi database tambahan.
+
+### Voice note dan menu pesan (v1.4.2)
+- Gelombang suara saat merekam berasal dari amplitudo dBFS mikrofon. Saat pesan diputar, waveform diekstrak dari file M4A di perangkat; progress dan durasi mengikuti pemutar, tap/geser gelombang untuk seek. Tidak ada waveform sintetis atau upload metadata tambahan.
+- Tekan lama pesan untuk preview, reaksi, balas, salin teks, simpan audio melalui pemilih lokasi perangkat, dan edit/hapus pesan milik sendiri. Tidak ada migrasi database.

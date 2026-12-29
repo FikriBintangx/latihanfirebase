@@ -1,4 +1,7 @@
 import 'dart:io';
+import 'dart:async';
+
+import 'package:audio_waveforms/audio_waveforms.dart' as waves;
 
 import 'package:flutter/material.dart';
 import 'package:audioplayers/audioplayers.dart';
@@ -8,6 +11,7 @@ import 'package:path_provider/path_provider.dart';
 import '../api/api_service.dart';
 import '../models/chat.dart';
 import '../theme/app_theme.dart';
+import 'voice_waveform.dart';
 
 class ChatAttachment extends StatefulWidget {
   final ChatMessage message;
@@ -20,9 +24,50 @@ class _ChatAttachmentState extends State<ChatAttachment> {
   AudioPlayer? player;
   bool busy = false;
   File? cached;
+  Duration _position = Duration.zero;
+  Duration _duration = Duration.zero;
+  List<double> _samples = [];
+  waves.WaveformExtractionController? _extractor;
+  bool _extracting = false;
+  final _subscriptions = <StreamSubscription>[];
+  String get _waveKey =>
+      VoiceWaveCache.key(widget.message.conversationId, widget.message.id);
+
+  @override
+  void initState() {
+    super.initState();
+    _samples = VoiceWaveCache.samples(_waveKey);
+    _duration = VoiceWaveCache.duration(_waveKey) ?? Duration.zero;
+  }
+
+  Future<void> _extract(String path) async {
+    if (_extracting || _samples.isNotEmpty) return;
+    _extracting = true;
+    final extractor = waves.WaveformExtractionController();
+    _extractor = extractor;
+    try {
+      final raw = await extractor.extractWaveformData(
+        path: path,
+        noOfSamples: 80,
+      );
+      if (!mounted) return;
+      final data = voiceNormalize(raw);
+      VoiceWaveCache.remember(_waveKey, data);
+      setState(() => _samples = data);
+    } catch (_) {
+      // Keep silence dots rather than invent a waveform if the codec is not supported.
+    } finally {
+      _extracting = false;
+      _extractor = null;
+    }
+  }
 
   @override
   void dispose() {
+    for (final sub in _subscriptions) {
+      unawaited(sub.cancel());
+    }
+    unawaited(_extractor?.stopWaveformExtraction() ?? Future.value());
     player?.dispose();
     super.dispose();
   }
@@ -41,11 +86,30 @@ class _ChatAttachmentState extends State<ChatAttachment> {
       if (ext == 'm4a') {
         if (player == null) {
           player = AudioPlayer();
-          player!.onPlayerStateChanged.listen((_) {
-            if (mounted) setState(() {});
-          });
+          _subscriptions.add(
+            player!.onPlayerStateChanged.listen((_) {
+              if (mounted) setState(() {});
+            }),
+          );
+          _subscriptions.add(
+            player!.onDurationChanged.listen((duration) {
+              VoiceWaveCache.rememberDuration(_waveKey, duration);
+              if (mounted) setState(() => _duration = duration);
+            }),
+          );
+          _subscriptions.add(
+            player!.onPositionChanged.listen((position) {
+              if (mounted) setState(() => _position = position);
+            }),
+          );
+          _subscriptions.add(
+            player!.onPlayerComplete.listen((_) {
+              if (mounted) setState(() => _position = Duration.zero);
+            }),
+          );
         }
         final p = player!;
+        unawaited(_extract(cached!.path));
         if (p.state == PlayerState.playing) {
           await p.pause();
         } else if (p.state == PlayerState.paused) {
@@ -109,6 +173,76 @@ class _ChatAttachmentState extends State<ChatAttachment> {
     final voice = ext == 'm4a';
     final playing = player?.state == PlayerState.playing;
     final c = context.dc;
+    if (voice) {
+      final myVoice = widget.message.isMine;
+      final background = myVoice ? const Color(0xFF2585ED) : c.surfaceAlt;
+      final ink = myVoice ? Colors.white : c.ink;
+      final progress = _duration.inMilliseconds > 0
+          ? (_position.inMilliseconds / _duration.inMilliseconds)
+                .clamp(0.0, 1.0)
+                .toDouble()
+          : 0.0;
+      return Material(
+        color: background,
+        borderRadius: BorderRadius.circular(22),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(9, 7, 12, 7),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              IconButton(
+                tooltip: playing ? 'Jeda pesan suara' : 'Putar pesan suara',
+                onPressed: busy ? null : () => open(ext),
+                icon: busy
+                    ? SizedBox.square(
+                        dimension: 23,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: ink,
+                        ),
+                      )
+                    : Icon(
+                        playing
+                            ? Icons.pause_circle_filled
+                            : Icons.play_circle_fill,
+                        size: 34,
+                        color: myVoice ? Colors.white : c.accent,
+                      ),
+              ),
+              Expanded(
+                child: VoiceWaveform(
+                  samples: _samples,
+                  progress: progress,
+                  activeColor: myVoice ? Colors.white : c.accent,
+                  idleColor: ink.withValues(alpha: .45),
+                  onSeek: player != null && _duration > Duration.zero
+                      ? (p) {
+                          unawaited(
+                            player!.seek(
+                              Duration(
+                                milliseconds: (_duration.inMilliseconds * p)
+                                    .round(),
+                              ),
+                            ),
+                          );
+                        }
+                      : null,
+                ),
+              ),
+              const SizedBox(width: 8),
+              Text(
+                voiceDuration(playing ? _position : _duration),
+                style: TextStyle(
+                  color: ink,
+                  fontSize: 11,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
     return Material(
       color: c.bg,
       borderRadius: BorderRadius.circular(10),

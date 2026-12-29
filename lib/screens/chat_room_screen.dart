@@ -3,7 +3,8 @@ import 'dart:typed_data';
 
 import 'package:record/record.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/services.dart' show HapticFeedback;
+import 'package:flutter/services.dart'
+    show HapticFeedback, Clipboard, ClipboardData;
 import 'package:file_picker/file_picker.dart';
 import 'package:image_picker/image_picker.dart' as photo;
 import 'package:path_provider/path_provider.dart';
@@ -21,6 +22,8 @@ import 'package:login_firebase/notification_service.dart';
 import 'package:login_firebase/theme/app_theme.dart';
 import 'package:login_firebase/utils/chat_format.dart';
 import 'package:login_firebase/widgets/chat_widgets.dart';
+import 'package:login_firebase/widgets/voice_waveform.dart';
+import 'package:login_firebase/widgets/message_context_menu.dart';
 
 /// Ruang chat dengan optimistic UI, centang status, pagination, polling 5s,
 /// dan sinkronisasi real-time lewat FCM foreground push.
@@ -53,6 +56,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   int _syncedId = 0;
   bool _paused = false;
   Timer? _recordLimit;
+  Timer? _recordClock;
+  StreamSubscription<Amplitude>? _recordAmplitude;
+  final Stopwatch _recordWatch = Stopwatch();
+  final List<double> _recordSamples = [];
   String? _cursor;
   DateTime? _lastTyping;
 
@@ -89,56 +96,40 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
   }
 
   Future<void> _actions(ChatMessage m) async {
-    final action = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      builder: (ctx) {
-        void choose(String choice) => Navigator.pop(ctx, choice);
-        return SafeArea(
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Wrap(
-                  children: [
-                    for (final e in ['❤️', '😂', '👍', '😭'])
-                      TextButton(
-                        style: TextButton.styleFrom(
-                          backgroundColor: e == m.myReaction
-                              ? ctx.dc.surfaceAlt
-                              : null,
-                        ),
-                        onPressed: () => choose(e),
-                        child: Text(e, style: const TextStyle(fontSize: 26)),
-                      ),
-                  ],
-                ),
-                ListTile(
-                  leading: const Icon(Icons.reply),
-                  title: const Text('Balas'),
-                  onTap: () => choose('reply'),
-                ),
-                if (m.isMine && m.filename == null)
-                  ListTile(
-                    leading: const Icon(Icons.edit_outlined),
-                    title: const Text('Edit pesan'),
-                    onTap: () => choose('edit'),
-                  ),
-                if (m.isMine)
-                  ListTile(
-                    leading: Icon(Icons.delete_outline, color: ctx.dc.danger),
-                    title: const Text('Hapus untuk semua'),
-                    onTap: () => choose('delete'),
-                  ),
-              ],
-            ),
-          ),
-        );
-      },
-    );
+    await HapticFeedback.mediumImpact();
+    if (!mounted) return;
+    final action = await showMessageContextMenu(context, m);
     if (!mounted || action == null) return;
     if (action == 'reply') {
       _startReply(m);
+      return;
+    }
+    if (action == 'copy') {
+      await Clipboard.setData(ClipboardData(text: m.body));
+      if (mounted) {
+        ScaffoldMessenger.of(context)
+            .showSnackBar(const SnackBar(content: Text('Pesan disalin')));
+      }
+      return;
+    }
+    if (action == 'save-audio') {
+      try {
+        final bytes = await ApiService.download(m);
+        if (!mounted) return;
+        final uri = await FilePicker.saveFile(
+          fileName: 'Pesan-suara-${m.id}.m4a',
+          bytes: bytes,
+          mimeType: 'audio/mp4',
+          dialogTitle: 'Simpan pesan suara',
+        );
+        if (uri != null && mounted) {
+          ScaffoldMessenger.of(
+            context,
+          ).showSnackBar(const SnackBar(content: Text('Pesan suara disimpan')));
+        }
+      } catch (e) {
+        _notice(e);
+      }
       return;
     }
     Map<String, dynamic>? data;
@@ -344,10 +335,30 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         if (!mounted) return;
         _recording = true;
         _paused = false;
+        _recordSamples.clear();
+        _recordWatch
+          ..reset()
+          ..start();
+        _recordAmplitude?.cancel();
+        _recordAmplitude = _recorder
+            .onAmplitudeChanged(const Duration(milliseconds: 100))
+            .listen((amplitude) {
+              if (!mounted || !_recording || _paused) return;
+              setState(() {
+                _recordSamples.add(voiceDbLevel(amplitude.current));
+                if (_recordSamples.length > 100) _recordSamples.removeAt(0);
+              });
+            }, onError: (_) {});
+        _recordClock?.cancel();
+        _recordClock = Timer.periodic(const Duration(milliseconds: 250), (_) {
+          if (mounted && _recording) setState(() {});
+        });
         _recordLimit = Timer(const Duration(minutes: 5), () async {
           if (!mounted || !_recording) return;
           try {
             await _recorder.pause();
+            _recordWatch.stop();
+            _recordClock?.cancel();
             if (mounted) setState(() => _paused = true);
           } catch (e) {
             _notice(e);
@@ -355,6 +366,10 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
         });
       } else {
         _recordLimit?.cancel();
+        _recordClock?.cancel();
+        await _recordAmplitude?.cancel();
+        _recordAmplitude = null;
+        _recordWatch.stop();
         _recording = false;
         if (cancel) {
           await _recorder.cancel();
@@ -427,6 +442,9 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
     _typingChanged('');
     _focus.dispose();
     _recordLimit?.cancel();
+    _recordClock?.cancel();
+    _recordAmplitude?.cancel();
+    _recordWatch.stop();
     _recorder.dispose();
     _scrollCtrl.dispose();
     _textCtrl.dispose();
@@ -1033,10 +1051,50 @@ class _ChatRoomScreenState extends State<ChatRoomScreen> {
                     tooltip: 'Batalkan',
                   ),
                   Expanded(
-                    child: Text(
-                      _paused
-                          ? 'Batas 5 menit tercapai'
-                          : 'Merekam • maks. 5 menit',
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: c.surfaceAlt,
+                        borderRadius: BorderRadius.circular(18),
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.fiber_manual_record,
+                                size: 11,
+                                color: c.danger,
+                              ),
+                              const SizedBox(width: 5),
+                              Text(
+                                _paused ? 'Batas 5 menit' : 'Merekam',
+                                style: TextStyle(color: c.muted, fontSize: 11),
+                              ),
+                              const Spacer(),
+                              Text(
+                                voiceDuration(_recordWatch.elapsed),
+                                style: TextStyle(
+                                  color: c.ink,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                          VoiceWaveform(
+                            samples: List.of(_recordSamples),
+                            live: true,
+                            activeColor: c.danger,
+                            idleColor: c.muted.withValues(alpha: .3),
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                   IconButton(
