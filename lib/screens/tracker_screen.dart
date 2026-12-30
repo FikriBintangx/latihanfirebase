@@ -334,6 +334,10 @@ class _TrackerScreenState extends State<TrackerScreen> {
     if (mounted && choice != null) await select(choice.$1, delete: choice.$2);
   }
 
+  Color get panelInk => context.isDark ? Colors.white : Colors.black;
+  Color get panelShade => context.isDark ? Colors.black : Colors.white;
+  Color get secondaryInk => panelInk.withValues(alpha: .75);
+
   Widget metric(String label, String value) {
     return Expanded(
       child: Column(
@@ -343,7 +347,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: Colors.white70,
+              color: secondaryInk,
             ),
           ),
           const SizedBox(height: 5),
@@ -536,7 +540,9 @@ class _TrackerScreenState extends State<TrackerScreen> {
                   : points.isEmpty
                   ? Icons.directions_walk_rounded
                   : Icons.check_circle_outline,
-              color: const Color(0xffb3bcff),
+              color: context.isDark
+                  ? const Color(0xffb3bcff)
+                  : DiscordColors.blurple,
               size: 18,
             ),
             const SizedBox(width: 6),
@@ -544,7 +550,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             if (points.isNotEmpty)
               Text(
                 '   ·   ${points.length} titik',
-                style: TextStyle(color: Colors.white70),
+                style: TextStyle(color: secondaryInk),
               ),
           ],
         ),
@@ -572,7 +578,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 21,
-                    color: Colors.white70,
+                    color: secondaryInk,
                   ),
                 ),
               ],
@@ -583,7 +589,11 @@ class _TrackerScreenState extends State<TrackerScreen> {
         Row(
           children: [
             metric('Waktu rute', clock),
-            Container(height: 42, width: 1, color: Colors.white30),
+            Container(
+              height: 42,
+              width: 1,
+              color: panelInk.withValues(alpha: .25),
+            ),
             metric(
               'Pace rata-rata',
               pace == 0 ? '–:–– /km' : '${pace ~/ 60}:${two(pace % 60)} /km',
@@ -596,7 +606,11 @@ class _TrackerScreenState extends State<TrackerScreen> {
             onPressed: active ? null : Geolocator.openAppSettings,
             child: Text(
               warning!,
-              style: TextStyle(color: const Color(0xffffb8b8)),
+              style: TextStyle(
+                color: context.isDark
+                    ? const Color(0xffffb8b8)
+                    : const Color(0xffa1112b),
+              ),
               textAlign: TextAlign.center,
             ),
           ),
@@ -605,7 +619,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
               '${stamp(trip.fixes.first.time)} – ${stamp(trip.fixes.last.time).split(" ").last}',
-              style: TextStyle(fontSize: 12, color: Colors.white70),
+              style: TextStyle(fontSize: 12, color: secondaryInk),
             ),
           ),
         SizedBox(
@@ -613,8 +627,8 @@ class _TrackerScreenState extends State<TrackerScreen> {
           height: 56,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: active ? Colors.white : DiscordColors.blurple,
-              foregroundColor: active ? Colors.black : Colors.white,
+              backgroundColor: active ? panelInk : DiscordColors.blurple,
+              foregroundColor: active ? panelShade : Colors.white,
               elevation: 6,
               shadowColor: Colors.black87,
               shape: RoundedRectangleBorder(
@@ -664,7 +678,9 @@ class _TrackerScreenState extends State<TrackerScreen> {
       child: AnnotatedRegion<SystemUiOverlayStyle>(
         value: SystemUiOverlayStyle.dark.copyWith(
           systemNavigationBarColor: Colors.transparent,
-          systemNavigationBarIconBrightness: Brightness.light,
+          systemNavigationBarIconBrightness: context.isDark
+              ? Brightness.light
+              : Brightness.dark,
         ),
         child: Scaffold(
           extendBody: true,
@@ -705,8 +721,8 @@ class _TrackerScreenState extends State<TrackerScreen> {
                     child: Stack(
                       alignment: Alignment.bottomCenter,
                       children: [
-                        const Positioned.fill(
-                          child: IgnorePointer(child: _MapShade()),
+                        Positioned.fill(
+                          child: IgnorePointer(child: _MapShade(panelShade)),
                         ),
                         SafeArea(
                           top: false,
@@ -724,13 +740,15 @@ class _TrackerScreenState extends State<TrackerScreen> {
                                 ),
                                 child: SingleChildScrollView(
                                   child: DefaultTextStyle.merge(
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: panelInk,
                                       shadows: [
                                         Shadow(
-                                          color: Colors.black54,
+                                          color: panelShade.withValues(
+                                            alpha: .7,
+                                          ),
                                           blurRadius: 7,
-                                          offset: Offset(0, 1),
+                                          offset: const Offset(0, 1),
                                         ),
                                       ],
                                     ),
@@ -755,7 +773,8 @@ class _TrackerScreenState extends State<TrackerScreen> {
 }
 
 class _MapShade extends StatelessWidget {
-  const _MapShade();
+  final Color color;
+  const _MapShade(this.color);
   @override
   Widget build(BuildContext context) => Stack(
     fit: StackFit.expand,
@@ -780,18 +799,16 @@ class _MapShade extends StatelessWidget {
             ),
           ),
         ),
-      const DecoratedBox(
+      DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             colors: [
-              Color(0x0010111f),
-              Color(0x6510111f),
-              Color(0xc910111f),
-              Color(0xf210111f),
+              for (final alpha in const [0.0, .36, .84, .98])
+                color.withValues(alpha: alpha),
             ],
-            stops: [0, .14, .29, 1],
+            stops: const [0, .14, .29, 1],
           ),
         ),
       ),
