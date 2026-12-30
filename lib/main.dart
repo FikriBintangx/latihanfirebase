@@ -1,3 +1,4 @@
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -23,6 +24,12 @@ void main() async {
 
   // Wajib didaftarkan sebelum runApp() untuk menangani pesan background/terminated.
   FirebaseMessaging.onBackgroundMessage(firebaseMessagingBackgroundHandler);
+
+  final prefs = await SharedPreferences.getInstance();
+  if (prefs.getBool('temporarySession') == true) {
+    await AuthService.signOut();
+    await prefs.remove('temporarySession');
+  }
 
   // Muat mode tema tersimpan (light / dark) sebelum UI tampil.
   await ThemeController.load();
@@ -120,6 +127,10 @@ class _LoginScreenState extends State<LoginScreen> {
       return;
     }
 
+    if (!RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$').hasMatch(email)) {
+      setState(() => _errorMessage = 'Format email tidak valid.');
+      return;
+    }
     if (_isRegisterMode && password.length < 6) {
       setState(() {
         _errorMessage = 'Password minimal 6 karakter.';
@@ -133,6 +144,11 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool(
+        'temporarySession',
+        !_isRegisterMode && !_rememberLogin,
+      );
       if (_isRegisterMode) {
         await AuthService.registerWithEmail(
           email: email,
@@ -140,11 +156,10 @@ class _LoginScreenState extends State<LoginScreen> {
           displayName: name,
         );
       } else {
-        final credential = await FirebaseAuth.instance
-            .signInWithEmailAndPassword(email: email, password: password);
-        if (!_rememberLogin && credential.user != null) {
-          await AuthService.signOut();
-        }
+        await FirebaseAuth.instance.signInWithEmailAndPassword(
+          email: email,
+          password: password,
+        );
       }
     } on FirebaseAuthException catch (e) {
       setState(() {
@@ -174,6 +189,8 @@ class _LoginScreenState extends State<LoginScreen> {
     });
 
     try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.remove('temporarySession');
       final credential = await AuthService.signInWithGoogle();
       if (credential == null) {
         // User membatalkan pilihan akun Google
@@ -341,35 +358,44 @@ class _LoginScreenState extends State<LoginScreen> {
                               const SizedBox(height: 16),
                             ],
                             _fieldLabel('EMAIL', required: true),
-                            TextField(
-                              controller: _emailController,
-                              keyboardType: TextInputType.emailAddress,
-                              textInputAction: TextInputAction.next,
-                              style: TextStyle(color: c.ink),
-                              decoration: const InputDecoration(
-                                prefixIcon: Icon(Icons.alternate_email_rounded),
+                            Semantics(
+                              identifier: 'login_email',
+                              child: TextField(
+                                controller: _emailController,
+                                keyboardType: TextInputType.emailAddress,
+                                textInputAction: TextInputAction.next,
+                                style: TextStyle(color: c.ink),
+                                decoration: const InputDecoration(
+                                  prefixIcon: Icon(
+                                    Icons.alternate_email_rounded,
+                                  ),
+                                ),
                               ),
                             ),
                             const SizedBox(height: 16),
                             _fieldLabel('PASSWORD', required: true),
-                            TextField(
-                              controller: _passwordController,
-                              obscureText: _obscurePassword,
-                              style: TextStyle(color: c.ink),
-                              onSubmitted: (_) =>
-                                  _busy ? null : _submitEmailAuth(),
-                              decoration: InputDecoration(
-                                prefixIcon: const Icon(
-                                  Icons.lock_outline_rounded,
-                                ),
-                                suffixIcon: IconButton(
-                                  onPressed: () => setState(
-                                    () => _obscurePassword = !_obscurePassword,
+                            Semantics(
+                              identifier: 'login_password',
+                              child: TextField(
+                                controller: _passwordController,
+                                obscureText: _obscurePassword,
+                                style: TextStyle(color: c.ink),
+                                onSubmitted: (_) =>
+                                    _busy ? null : _submitEmailAuth(),
+                                decoration: InputDecoration(
+                                  prefixIcon: const Icon(
+                                    Icons.lock_outline_rounded,
                                   ),
-                                  icon: Icon(
-                                    _obscurePassword
-                                        ? Icons.visibility_outlined
-                                        : Icons.visibility_off_outlined,
+                                  suffixIcon: IconButton(
+                                    onPressed: () => setState(
+                                      () =>
+                                          _obscurePassword = !_obscurePassword,
+                                    ),
+                                    icon: Icon(
+                                      _obscurePassword
+                                          ? Icons.visibility_outlined
+                                          : Icons.visibility_off_outlined,
+                                    ),
                                   ),
                                 ),
                               ),
