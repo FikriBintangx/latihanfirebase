@@ -2,9 +2,10 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 
-const trailOrange = Color(0xffff5617);
+import '../theme/app_theme.dart';
+
 const _ink = Color(0xff202321);
-const _paper = Color(0xfffff9ea);
+const _paper = Color(0xfff4f4ff);
 
 /// Feet are anchored to the geographic point. Limbs swing in opposite pairs.
 class TrailWalker extends StatefulWidget {
@@ -74,7 +75,7 @@ class _Walker extends CustomPainter {
     final bob = lift.abs() * 2;
     c.drawOval(
       Rect.fromCenter(center: Offset.zero, width: 44, height: 10),
-      Paint()..color = trailOrange,
+      Paint()..color = DiscordColors.blurple,
     );
     final pen = Paint()
       ..strokeCap = StrokeCap.round
@@ -116,7 +117,7 @@ class _Walker extends CustomPainter {
       head + const Offset(-8, -5),
       head + const Offset(12, -6),
       pen
-        ..color = trailOrange
+        ..color = DiscordColors.blurple
         ..strokeWidth = 4,
     );
     c.drawPath(
@@ -126,7 +127,7 @@ class _Walker extends CustomPainter {
         ..relativeLineTo(10, 2)
         ..relativeLineTo(-1, 4)
         ..close(),
-      Paint()..color = trailOrange,
+      Paint()..color = DiscordColors.blurple,
     );
   }
 }
@@ -187,7 +188,11 @@ class _Hills extends CustomPainter {
       );
     }
 
-    c.drawCircle(const Offset(74, -73), 34, Paint()..color = trailOrange);
+    c.drawCircle(
+      const Offset(74, -73),
+      34,
+      Paint()..color = DiscordColors.blurple,
+    );
     for (int j = 0; j < 9; j++) {
       final a = j * .35 + math.pi;
       line(
@@ -195,7 +200,7 @@ class _Hills extends CustomPainter {
           ..moveTo(74 + 42 * math.cos(a), -73 + 42 * math.sin(a))
           ..relativeLineTo(7 * math.cos(a), 7 * math.sin(a)),
         1.6,
-        trailOrange,
+        DiscordColors.blurple,
       );
     }
     final ridge = Path()
@@ -282,7 +287,7 @@ class _Hills extends CustomPainter {
       ..cubicTo(-113, 41, 8, 4, 81, 4);
     for (final p in trail.computeMetrics()) {
       for (double s = 0; s < p.length; s += 14) {
-        line(p.extractPath(s, s + 7), 3.7, trailOrange);
+        line(p.extractPath(s, s + 7), 3.7, DiscordColors.blurple);
       }
     }
     line(
@@ -297,7 +302,7 @@ class _Hills extends CustomPainter {
         ..lineTo(111, -27)
         ..lineTo(83, -19)
         ..close(),
-      Paint()..color = trailOrange,
+      Paint()..color = DiscordColors.blurple,
     );
     for (int i = 0; i < 3; i++) {
       line(

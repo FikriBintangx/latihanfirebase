@@ -255,7 +255,10 @@ class _TrackerScreenState extends State<TrackerScreen> {
               for (final f in files)
                 ListTile(
                   contentPadding: EdgeInsets.zero,
-                  leading: const Icon(Icons.route_rounded, color: trailOrange),
+                  leading: const Icon(
+                    Icons.route_rounded,
+                    color: DiscordColors.blurple,
+                  ),
                   title: Text(
                     stamp(
                       DateTime.fromMillisecondsSinceEpoch(
@@ -342,7 +345,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
                 polylines: [
                   Polyline(
                     points: points,
-                    color: trailOrange,
+                    color: DiscordColors.blurple,
                     strokeWidth: 6,
                     borderColor: Colors.white,
                     borderStrokeWidth: 2,
@@ -438,7 +441,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
                   : points.isEmpty
                   ? Icons.directions_walk_rounded
                   : Icons.check_circle_outline,
-              color: trailOrange,
+              color: DiscordColors.blurple,
               size: 18,
             ),
             const SizedBox(width: 6),
@@ -517,12 +520,8 @@ class _TrackerScreenState extends State<TrackerScreen> {
             style: FilledButton.styleFrom(
               backgroundColor: active
                   ? (dark ? Colors.white : const Color(0xff202321))
-                  : trailOrange,
-              foregroundColor: active && dark
-                  ? Colors.black
-                  : active
-                  ? Colors.white
-                  : const Color(0xff200e02),
+                  : DiscordColors.blurple,
+              foregroundColor: active && dark ? Colors.black : Colors.white,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
