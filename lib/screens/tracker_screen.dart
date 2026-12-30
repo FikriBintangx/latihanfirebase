@@ -2,6 +2,9 @@ import '../widgets/trail_sketch.dart';
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui' as ui;
+
+import 'package:flutter/services.dart';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
@@ -52,6 +55,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
       if (files.isNotEmpty) {
         current = files.first;
         trip = await db.read(current!);
+        showSavedRoute();
       }
     } catch (_) {
       warning = 'Riwayat gagal dimuat. Periksa ruang penyimpanan.';
@@ -154,6 +158,9 @@ class _TrackerScreenState extends State<TrackerScreen> {
       await sub.cancel();
       await writes;
       files = await store!.history();
+      if (mounted && trip.fixes.length > 1) {
+        map.fitCamera(routeFit(trip.fixes.map((f) => f.point).toList()));
+      }
       if (trip.fixes.isEmpty) {
         warning ??= 'Belum ada titik GPS yang bisa disimpan.';
       }
@@ -197,6 +204,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
         }
       } else {
         trip = await store!.read(file);
+        showSavedRoute();
         current = file;
       }
       warning = null;
@@ -210,17 +218,62 @@ class _TrackerScreenState extends State<TrackerScreen> {
   bool walking = false;
   final map = MapController();
   bool follow = true;
-  bool get dark => Theme.of(context).brightness == Brightness.dark;
+  LatLng? preview;
+  bool locating = false;
+  double get bottomInset => MediaQuery.paddingOf(context).bottom;
+  Offset get focusOffset =>
+      Offset(0, -(MediaQuery.sizeOf(context).height * .115).clamp(30.0, 98.0));
+  void centerOn(LatLng p, double zoom) =>
+      map.move(p, zoom, offset: focusOffset);
+
+  Future<void> locate() async {
+    setState(() {
+      locating = true;
+      warning = null;
+    });
+    try {
+      if (!await Geolocator.isLocationServiceEnabled()) {
+        warning = 'Aktifkan GPS perangkat.';
+        return;
+      }
+      var access = await Geolocator.checkPermission();
+      if (access == LocationPermission.denied) {
+        access = await Geolocator.requestPermission();
+      }
+      if (access != LocationPermission.whileInUse &&
+          access != LocationPermission.always) {
+        warning = 'Izinkan akses lokasi untuk melihat posisimu.';
+        return;
+      }
+      final pos = await Geolocator.getCurrentPosition(
+        locationSettings: const LocationSettings(
+          accuracy: LocationAccuracy.high,
+          timeLimit: Duration(seconds: 15),
+        ),
+      );
+      if (!mounted || active || trip.fixes.isNotEmpty) return;
+      preview = LatLng(pos.latitude, pos.longitude);
+      centerOn(preview!, 17);
+    } catch (_) {
+      warning = 'GPS belum tersedia. Coba lagi di area terbuka.';
+    } finally {
+      if (mounted) setState(() => locating = false);
+    }
+  }
+
   void followFix() {
     walkTimer?.cancel();
     walking = trip.fixes.length > 1;
     walkTimer = Timer(const Duration(seconds: 7), () {
       if (mounted) setState(() => walking = false);
     });
-    if (follow && trip.fixes.length > 1) {
+    if (follow) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted && active && trip.fixes.isNotEmpty) {
-          map.move(trip.fixes.last.point, map.camera.zoom);
+          centerOn(
+            trip.fixes.last.point,
+            trip.fixes.length == 1 ? 17 : map.camera.zoom,
+          );
         }
       });
     }
@@ -290,7 +343,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             style: TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.w600,
-              color: context.dc.muted,
+              color: Colors.white70,
             ),
           ),
           const SizedBox(height: 5),
@@ -310,108 +363,147 @@ class _TrackerScreenState extends State<TrackerScreen> {
     );
   }
 
+  void showSavedRoute() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || active || trip.fixes.isEmpty) return;
+      if (trip.fixes.length == 1) {
+        centerOn(trip.fixes.first.point, 17);
+      } else {
+        map.fitCamera(routeFit(trip.fixes.map((f) => f.point).toList()));
+      }
+    });
+  }
+
+  CameraFit routeFit(List<LatLng> points) {
+    final h = MediaQuery.sizeOf(context).height;
+    return CameraFit.coordinates(
+      coordinates: points,
+      padding: EdgeInsets.fromLTRB(
+        46,
+        (MediaQuery.paddingOf(context).top + 104).clamp(0, h * .31),
+        46,
+        (bottomInset + 283).clamp(0, h * .48),
+      ),
+      maxZoom: 18,
+    );
+  }
+
+  Widget roundButton(
+    String label,
+    IconData icon,
+    VoidCallback? onTap, {
+    bool loading = false,
+  }) => Material(
+    color: context.dc.surface,
+    elevation: 4,
+    shadowColor: Colors.black38,
+    shape: const CircleBorder(),
+    child: IconButton(
+      tooltip: label,
+      onPressed: onTap,
+      icon: loading
+          ? const SizedBox.square(
+              dimension: 20,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          : Icon(icon, color: context.dc.ink),
+    ),
+  );
+
   Widget routeMap(List<LatLng> points) {
-    final end = points.last;
+    final end = points.lastOrNull ?? preview;
     final toLeft =
         points.length > 1 &&
-        end.longitude < points[points.length - 2].longitude;
-    final fit = points.length > 1
-        ? CameraFit.coordinates(
-            coordinates: points,
-            padding: const EdgeInsets.fromLTRB(48, 84, 48, 44),
-            maxZoom: 18,
-          )
-        : null;
-    return Stack(
+        points.last.longitude < points[points.length - 2].longitude;
+
+    return FlutterMap(
+      mapController: map,
+      options: MapOptions(
+        initialCenter: end ?? const LatLng(-6.1783, 106.6319),
+        initialZoom: end == null ? 13 : 17,
+        onPositionChanged: (_, gesture) {
+          if (gesture) follow = false;
+        },
+      ),
       children: [
-        FlutterMap(
-          key: ValueKey(current?.path),
-          mapController: map,
-          options: MapOptions(
-            initialCenter: end,
-            initialZoom: 17,
-            initialCameraFit: active ? null : fit,
-            onPositionChanged: (_, gesture) {
-              if (gesture) follow = false;
-            },
-          ),
-          children: [
-            TileLayer(
-              urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-              userAgentPackageName: 'com.fikribintang.login_firebase',
-            ),
-            if (points.length > 1)
-              PolylineLayer(
-                polylines: [
-                  Polyline(
-                    points: points,
-                    color: DiscordColors.blurple,
-                    strokeWidth: 6,
-                    borderColor: Colors.white,
-                    borderStrokeWidth: 2,
-                  ),
-                ],
-              ),
-            MarkerLayer(
-              markers: [
-                if (points.length > 1)
-                  Marker(
-                    point: points.first,
-                    width: 18,
-                    height: 18,
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: Colors.black,
-                        shape: BoxShape.circle,
-                        border: Border.all(width: 3, color: Colors.white),
-                      ),
-                    ),
-                  ),
-                Marker(
-                  point: end,
-                  width: 76,
-                  height: 76,
-                  alignment: const Alignment(0, -.84),
-                  rotate: true,
-                  child: TrailWalker(moving: active && walking, left: toLeft),
-                ),
-              ],
-            ),
-            const Align(
-              alignment: Alignment.bottomLeft,
-              child: ColoredBox(
-                color: Colors.white,
-                child: Text(
-                  ' © OpenStreetMap contributors ',
-                  style: TextStyle(color: Colors.black, fontSize: 10),
-                ),
-              ),
-            ),
-          ],
+        TileLayer(
+          urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+          userAgentPackageName: 'com.fikribintang.login_firebase',
         ),
-        Positioned(
-          bottom: 14,
-          right: 14,
-          child: Material(
-            elevation: 2,
-            shape: const CircleBorder(),
-            child: IconButton(
-              tooltip: 'Pusatkan peta',
-              icon: Icon(active ? Icons.my_location : Icons.fit_screen),
-              onPressed: () {
-                follow = true;
-                if (active || fit == null) {
-                  map.move(end, 17);
-                } else {
-                  map.fitCamera(fit);
-                }
-              },
-            ),
+        if (points.length > 1)
+          PolylineLayer(
+            polylines: [
+              Polyline(
+                points: points,
+                color: DiscordColors.blurple,
+                strokeWidth: 6,
+                borderColor: Colors.white,
+                borderStrokeWidth: 2,
+              ),
+            ],
           ),
+        MarkerLayer(
+          markers: [
+            if (points.length > 1)
+              Marker(
+                point: points.first,
+                width: 18,
+                height: 18,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    color: Colors.black,
+                    shape: BoxShape.circle,
+                    border: Border.all(width: 3, color: Colors.white),
+                  ),
+                ),
+              ),
+            if (end != null)
+              Marker(
+                point: end,
+                width: 76,
+                height: 76,
+                alignment: const Alignment(0, -.84),
+                rotate: true,
+                child: TrailWalker(moving: active && walking, left: toLeft),
+              ),
+          ],
         ),
       ],
     );
   }
+
+  Widget controls(List<LatLng> points) => Row(
+    crossAxisAlignment: CrossAxisAlignment.end,
+    children: [
+      const ColoredBox(
+        color: Colors.white,
+        child: Text(
+          ' © OpenStreetMap contributors ',
+          style: TextStyle(color: Colors.black, fontSize: 10),
+        ),
+      ),
+      const Spacer(),
+      roundButton(
+        points.isEmpty ? 'Lokasi saya' : 'Pusatkan peta',
+        points.length > 1 && !active ? Icons.fit_screen : Icons.my_location,
+        locating || busy
+            ? null
+            : () {
+                follow = true;
+                if (points.isEmpty) {
+                  if (!active) locate();
+                  return;
+                }
+                if (active || points.length == 1) {
+                  centerOn(points.last, 17);
+                } else {
+                  map.fitCamera(routeFit(points));
+                }
+              },
+        loading: locating || (active && points.isEmpty),
+      ),
+    ],
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -422,16 +514,19 @@ class _TrackerScreenState extends State<TrackerScreen> {
         : 0;
     final clock =
         '${two(duration.inHours)}:${two(duration.inMinutes % 60)}:${two(duration.inSeconds % 60)}';
-    final c = context.dc;
     final gpsLabel = points.isEmpty
-        ? (active ? 'Mencari GPS…' : 'Siap merekam')
+        ? (active
+              ? 'Mencari GPS…'
+              : locating
+              ? 'Mencari lokasi…'
+              : 'Siap merekam')
         : (active
               ? 'GPS ±${trip.fixes.last.accuracy.round()} m'
               : 'Rute tersimpan');
     final panel = Column(
       mainAxisSize: MainAxisSize.min,
       children: [
-        const SizedBox(height: 18),
+        const SizedBox(height: 8),
         Row(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
@@ -441,7 +536,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
                   : points.isEmpty
                   ? Icons.directions_walk_rounded
                   : Icons.check_circle_outline,
-              color: DiscordColors.blurple,
+              color: const Color(0xffb3bcff),
               size: 18,
             ),
             const SizedBox(width: 6),
@@ -449,7 +544,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             if (points.isNotEmpty)
               Text(
                 '   ·   ${points.length} titik',
-                style: TextStyle(color: c.muted),
+                style: TextStyle(color: Colors.white70),
               ),
           ],
         ),
@@ -464,7 +559,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
                 Text(
                   (trip.meters / 1000).toStringAsFixed(2).replaceAll('.', ','),
                   style: const TextStyle(
-                    fontSize: 72,
+                    fontSize: 60,
                     height: 1.2,
                     letterSpacing: -4,
                     fontWeight: FontWeight.w900,
@@ -477,7 +572,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
                   style: TextStyle(
                     fontWeight: FontWeight.w700,
                     fontSize: 21,
-                    color: c.muted,
+                    color: Colors.white70,
                   ),
                 ),
               ],
@@ -488,7 +583,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
         Row(
           children: [
             metric('Waktu rute', clock),
-            Container(height: 42, width: 1, color: c.border),
+            Container(height: 42, width: 1, color: Colors.white30),
             metric(
               'Pace rata-rata',
               pace == 0 ? '–:–– /km' : '${pace ~/ 60}:${two(pace % 60)} /km',
@@ -501,7 +596,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             onPressed: active ? null : Geolocator.openAppSettings,
             child: Text(
               warning!,
-              style: TextStyle(color: c.danger),
+              style: TextStyle(color: const Color(0xffffb8b8)),
               textAlign: TextAlign.center,
             ),
           ),
@@ -510,7 +605,7 @@ class _TrackerScreenState extends State<TrackerScreen> {
             padding: const EdgeInsets.only(bottom: 12),
             child: Text(
               '${stamp(trip.fixes.first.time)} – ${stamp(trip.fixes.last.time).split(" ").last}',
-              style: TextStyle(fontSize: 12, color: c.muted),
+              style: TextStyle(fontSize: 12, color: Colors.white70),
             ),
           ),
         SizedBox(
@@ -518,15 +613,15 @@ class _TrackerScreenState extends State<TrackerScreen> {
           height: 56,
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
-              backgroundColor: active
-                  ? (dark ? Colors.white : const Color(0xff202321))
-                  : DiscordColors.blurple,
-              foregroundColor: active && dark ? Colors.black : Colors.white,
+              backgroundColor: active ? Colors.white : DiscordColors.blurple,
+              foregroundColor: active ? Colors.black : Colors.white,
+              elevation: 6,
+              shadowColor: Colors.black87,
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(16),
               ),
             ),
-            onPressed: busy
+            onPressed: busy || locating
                 ? null
                 : active
                 ? () => stop()
@@ -554,14 +649,6 @@ class _TrackerScreenState extends State<TrackerScreen> {
           ),
         ),
         if (busy) const LinearProgressIndicator(),
-        const SizedBox(height: 12),
-        Text(
-          active
-              ? 'Rute tersimpan otomatis di perangkat ini.'
-              : 'Lokasi direkam hanya saat perjalanan aktif.',
-          style: TextStyle(color: c.muted, fontSize: 12),
-          textAlign: TextAlign.center,
-        ),
         const SizedBox(height: 14),
       ],
     );
@@ -574,49 +661,140 @@ class _TrackerScreenState extends State<TrackerScreen> {
           );
         }
       },
-      child: Scaffold(
-        backgroundColor: c.surface,
-        appBar: AppBar(
-          backgroundColor: c.surface,
-          title: const Text(
-            'Perjalanan',
-            style: TextStyle(
-              fontFamily: "Roboto",
-              fontWeight: FontWeight.w800,
-              fontSize: 20,
-            ),
-          ),
-          centerTitle: true,
-          actions: [
-            IconButton(
-              tooltip: 'Riwayat perjalanan',
-              onPressed: busy || active ? null : history,
-              icon: const Icon(Icons.history_rounded),
-            ),
-            const SizedBox(width: 6),
-          ],
+      child: AnnotatedRegion<SystemUiOverlayStyle>(
+        value: SystemUiOverlayStyle.dark.copyWith(
+          systemNavigationBarColor: Colors.transparent,
+          systemNavigationBarIconBrightness: Brightness.light,
         ),
-        body: SafeArea(
-          child: LayoutBuilder(
-            builder: (_, bounds) => Column(
-              children: [
-                Expanded(
-                  child: points.isEmpty ? const Trailhead() : routeMap(points),
-                ),
-                ConstrainedBox(
-                  constraints: BoxConstraints(
-                    maxHeight: bounds.maxHeight * .65,
+        child: Scaffold(
+          extendBody: true,
+          body: LayoutBuilder(
+            builder: (context, bounds) {
+              final insets = MediaQuery.paddingOf(context);
+              final compact = bounds.maxHeight < 490;
+              final maxHeight = bounds.maxHeight - insets.vertical - 78;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  routeMap(points),
+                  Positioned(
+                    top: insets.top + 10,
+                    left: insets.left + 16,
+                    right: insets.right + 16,
+                    child: Row(
+                      children: [
+                        roundButton(
+                          'Kembali',
+                          Icons.arrow_back_rounded,
+                          () => Navigator.maybePop(context),
+                        ),
+                        const Spacer(),
+                        if (!active)
+                          roundButton(
+                            'Riwayat perjalanan',
+                            Icons.history_rounded,
+                            busy || locating ? null : history,
+                          ),
+                      ],
+                    ),
                   ),
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.symmetric(horizontal: 22),
-                    child: panel,
+                  Positioned(
+                    bottom: 0,
+                    left: 0,
+                    right: 0,
+                    child: Stack(
+                      alignment: Alignment.bottomCenter,
+                      children: [
+                        const Positioned.fill(
+                          child: IgnorePointer(child: _MapShade()),
+                        ),
+                        SafeArea(
+                          top: false,
+                          minimum: const EdgeInsets.symmetric(horizontal: 20),
+                          child: Column(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              SizedBox(height: compact ? 0 : 34),
+                              controls(points),
+                              ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  maxHeight: (maxHeight - (compact ? 48 : 82))
+                                      .clamp(80.0, 440.0),
+                                  maxWidth: 520,
+                                ),
+                                child: SingleChildScrollView(
+                                  child: DefaultTextStyle.merge(
+                                    style: const TextStyle(
+                                      color: Colors.white,
+                                      shadows: [
+                                        Shadow(
+                                          color: Colors.black54,
+                                          blurRadius: 7,
+                                          offset: Offset(0, 1),
+                                        ),
+                                      ],
+                                    ),
+                                    child: panel,
+                                  ),
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
-                ),
-              ],
-            ),
+                ],
+              );
+            },
           ),
         ),
       ),
     );
   }
+}
+
+class _MapShade extends StatelessWidget {
+  const _MapShade();
+  @override
+  Widget build(BuildContext context) => Stack(
+    fit: StackFit.expand,
+    children: [
+      // Nested filters gradually soften the map behind the readouts.
+      for (final (start, blur) in const [
+        (0.10, 1.0),
+        (.18, 2.0),
+        (.26, 4.0),
+        (.34, 7.0),
+      ])
+        Align(
+          alignment: Alignment.bottomCenter,
+          child: FractionallySizedBox(
+            heightFactor: 1 - start,
+            widthFactor: 1,
+            child: ClipRect(
+              child: BackdropFilter(
+                filter: ui.ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+                child: const SizedBox.expand(),
+              ),
+            ),
+          ),
+        ),
+      const DecoratedBox(
+        decoration: BoxDecoration(
+          gradient: LinearGradient(
+            begin: Alignment.topCenter,
+            end: Alignment.bottomCenter,
+            colors: [
+              Color(0x0010111f),
+              Color(0x6510111f),
+              Color(0xc910111f),
+              Color(0xf210111f),
+            ],
+            stops: [0, .14, .29, 1],
+          ),
+        ),
+      ),
+    ],
+  );
 }
