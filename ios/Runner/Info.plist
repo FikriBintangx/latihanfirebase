@@ -2,8 +2,6 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-	<key>NSCameraUsageDescription</key>
-	<string>Kamera digunakan saat Anda menerima atau memulai panggilan video.</string>
 	<key>CADisableMinimumFrameDurationOnPhone</key>
 	<true/>
 	<key>CFBundleDevelopmentRegion</key>
@@ -41,6 +39,10 @@
 	<string>194613325888-ndtb05n784fljcvqt01fiorrmmpeui6m.apps.googleusercontent.com</string>
 	<key>LSRequiresIPhoneOS</key>
 	<true/>
+	<key>NSCameraUsageDescription</key>
+	<string>Kamera digunakan saat Anda menerima atau memulai panggilan video.</string>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>Rekam titik GPS perjalanan saat Anda memulai tracker.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>Rekam pesan suara untuk dikirim di chat.</string>
 	<key>NSPhotoLibraryUsageDescription</key>

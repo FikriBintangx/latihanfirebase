@@ -1,3 +1,5 @@
+import 'tracker_screen.dart';
+
 import 'dart:async';
 
 import 'package:firebase_auth/firebase_auth.dart';
@@ -147,6 +149,16 @@ class _DashboardScreenState extends State<DashboardScreen> {
       appBar: AppBar(
         title: const Text('Dashboard'),
         actions: [
+          IconButton(
+            tooltip: 'Tracker perjalanan',
+            icon: const Icon(Icons.route_outlined),
+            onPressed: () => Navigator.push(
+              context,
+              MaterialPageRoute(
+                builder: (_) => TrackerScreen(uid: widget.user.uid),
+              ),
+            ),
+          ),
           const ThemeToggleButton(),
           IconButton(
             tooltip: 'Chat',
