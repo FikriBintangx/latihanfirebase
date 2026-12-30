@@ -1,0 +1,26 @@
+appId: com.fikribintang.login_firebase
+name: Buka notifikasi uji dan cek perubahan status baca
+---
+- launchApp
+- extendedWaitUntil:
+    visible: "Dashboard"
+    timeout: 30000
+- tapOn: "Kotak Masuk"
+- tapOn: "Belum dibaca"
+- extendedWaitUntil:
+    visible: ".*UAS Maestro.*"
+    timeout: 20000
+- tapOn: ".*UAS Maestro.*"
+- assertVisible: "Detail Notifikasi"
+- back
+- extendedWaitUntil:
+    visible: "Kotak Masuk"
+    timeout: 10000
+- tapOn: "Semua"
+- extendedWaitUntil:
+    visible: ".*UAS Maestro.*"
+    timeout: 15000
+- tapOn: "Belum dibaca"
+- extendedWaitUntil:
+    notVisible: ".*UAS Maestro.*"
+    timeout: 15000

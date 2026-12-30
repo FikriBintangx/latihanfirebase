@@ -1,0 +1,22 @@
+appId: com.fikribintang.login_firebase
+name: Login menolak format email salah lalu mengizinkan koreksi
+---
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+- extendedWaitUntil:
+    visible: "Selamat datang kembali!"
+    timeout: 30000
+- tapOn:
+    id: "login_email"
+- inputText: "salah"
+- tapOn:
+    id: "login_password"
+- inputText: "contoh123"
+- hideKeyboard
+- tapOn: "Masuk"
+- assertVisible: "Format email tidak valid."
+- tapOn: "Daftar"
+- assertVisible: "Buat akun baru"
+- assertNotVisible: "Format email tidak valid."

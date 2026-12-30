@@ -1,0 +1,13 @@
+appId: com.fikribintang.login_firebase
+name: Login menolak kolom kosong
+---
+- launchApp:
+    clearState: true
+    permissions:
+      notifications: allow
+- extendedWaitUntil:
+    visible: "Selamat datang kembali!"
+    timeout: 30000
+- tapOn: "Masuk"
+- assertVisible: "Email dan password wajib diisi."
+- assertNotVisible: "Dashboard"
